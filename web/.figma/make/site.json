@@ -1,0 +1,11 @@
+{
+  "title": "JyoChat",
+  "description": "A real-time messaging app for individuals and groups to chat, share media, find contacts, and stay connected with online status and notifications.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
