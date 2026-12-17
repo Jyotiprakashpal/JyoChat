@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+
+# React Native / Metro
+.expo/
+.expo-shared/
+.metro-health-check*
+.cache/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
+android/.idea/
+android/*.iml
+android/app/release/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# iOS
+ios/Pods/
+ios/build/
+ios/DerivedData/
+ios/*.xcworkspace/xcuserdata/
+ios/**/*.xcuserdatad/
+ios/**/*.xcuserstate
+ios/Podfile.lock
+
+# TypeScript and logs
+*.tsbuildinfo
+*.log
+coverage/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
