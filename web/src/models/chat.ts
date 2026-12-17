@@ -2,7 +2,7 @@
 export type Presence = "online" | "away" | "offline";
 export type TabId = "chats" | "contacts" | "settings";
 export type ChatTheme = "dune" | "ocean" | "lilac" | "midnight";
-export type ChatFilter = "all" | "unread" | "groups";
+export type ChatFilter = "all" | "unread" | "groups" | `list-${string}`;
 
 export interface Contact {
   id: string;
@@ -24,11 +24,30 @@ export interface Conversation {
   muted?: boolean;
   typing?: boolean;
   group?: boolean;
+  memberIds?: string[];
 }
 
 export interface Reaction {
   symbol: string;
   count: number;
+  reactedByMe?: boolean;
+}
+
+export const reactionOptions = [
+  { symbol: "👍", label: "Thumbs up" },
+  { symbol: "❤️", label: "Heart" },
+  { symbol: "😂", label: "Laughing" },
+  { symbol: "😮", label: "Surprised" },
+  { symbol: "😢", label: "Sad" },
+  { symbol: "🙏", label: "Folded hands" },
+] as const;
+
+export type ReactionEmoji = (typeof reactionOptions)[number]["symbol"];
+
+export interface MessageQuote {
+  messageId: string;
+  author: string;
+  preview: string;
 }
 
 export interface Message {
@@ -37,13 +56,21 @@ export interface Message {
   text?: string;
   time: string;
   status?: "sent" | "delivered" | "read";
-  replyTo?: string;
+  replyTo?: MessageQuote;
+  forwarded?: boolean;
   attachment?: {
     kind: "image" | "file" | "voice";
     name?: string;
     meta?: string;
   };
   reactions?: Reaction[];
+  edited?: boolean;
+}
+
+export function messagePreview(message: Message) {
+  if (message.text) return message.text;
+  if (message.attachment?.kind === "voice") return "Voice note";
+  return message.attachment?.name || (message.attachment?.kind === "image" ? "Photo" : "Attachment");
 }
 
 const colors = ["violet", "amber", "rose", "sky", "emerald"];
@@ -65,6 +92,7 @@ export const conversations: Conversation[] = [
     unread: 4,
     pinned: true,
     group: true,
+    memberIds: ["maya", "liam", "noah"],
   },
   {
     id: "liam",
@@ -112,10 +140,10 @@ export const initialMessages: Record<string, Message[]> = {
     {
       id: "m4",
       sender: "other",
-      replyTo: "Pretty good! Just wrapped up the new onboarding flow.",
+      replyTo: { messageId: "m2", author: "You", preview: "Pretty good! Just wrapped up the new onboarding flow." },
       text: "This looks so clean! The progress indicator is a great touch.",
       time: "10:39",
-      reactions: [{ symbol: "♥", count: 2 }],
+      reactions: [{ symbol: "❤️", count: 2 }],
     },
     {
       id: "m5",

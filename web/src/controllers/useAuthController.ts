@@ -6,6 +6,9 @@ export function useAuthController() {
   const [mode, setMode] = useState<AuthMode>("login");
   const [fields, setFields] = useState<AuthFields>(emptyAuthFields);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncProgress, setSyncProgress] = useState(0);
+  const [syncLabel, setSyncLabel] = useState("Securing your session");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -38,7 +41,26 @@ export function useAuthController() {
       setError("Password must be at least 6 characters.");
       return;
     }
-    setIsAuthenticated(true);
+    setIsSyncing(true);
+    setSyncProgress(12);
+    setSyncLabel("Securing your session");
+    window.setTimeout(() => {
+      setSyncProgress(42);
+      setSyncLabel("Syncing conversations");
+    }, 450);
+    window.setTimeout(() => {
+      setSyncProgress(74);
+      setSyncLabel("Checking new messages");
+    }, 950);
+    window.setTimeout(() => {
+      setSyncProgress(96);
+      setSyncLabel("Preparing your space");
+    }, 1450);
+    window.setTimeout(() => {
+      setSyncProgress(100);
+      setIsAuthenticated(true);
+      setIsSyncing(false);
+    }, 1900);
   }
 
   function logout() {
@@ -51,8 +73,11 @@ export function useAuthController() {
     error,
     fields,
     isAuthenticated,
+    isSyncing,
     mode,
     notice,
+    syncLabel,
+    syncProgress,
     changeMode,
     logout,
     submit,

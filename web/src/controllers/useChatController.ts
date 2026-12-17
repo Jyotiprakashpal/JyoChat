@@ -1,12 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   contacts,
   conversations,
   initialMessages,
+  messagePreview,
   type ChatFilter,
   type ChatTheme,
   type Conversation,
   type Message,
+  type MessageQuote,
+  type ReactionEmoji,
   type TabId,
 } from "../models/chat";
 
@@ -26,8 +29,19 @@ export function useChatController() {
   const [query, setQuery] = useState("");
   const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
   const [draft, setDraft] = useState("");
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<MessageQuote | null>(null);
+  const [forwardSource, setForwardSource] = useState<Message | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<Message["attachment"] | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordingChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<number | null>(null);
+  const recordingSecondsRef = useRef(0);
+  const cancelRecordingRef = useRef(false);
   const [messages, setMessages] = useState(initialMessages);
   const [darkMode, setDarkMode] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
@@ -38,12 +52,18 @@ export function useChatController() {
   const [groupName, setGroupName] = useState("");
   const [groupAvatarUrl, setGroupAvatarUrl] = useState("");
   const [toast, setToast] = useState<string | null>(null);
-  const [mobileChatOpen, setMobileChatOpen] = useState(true);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [chatTheme, setChatTheme] = useState<ChatTheme>("dune");
   const [mutedConversationIds, setMutedConversationIds] = useState<Set<string>>(
     () => new Set(conversations.filter((conversation) => conversation.muted).map((conversation) => conversation.id)),
   );
   const [blockedConversationIds, setBlockedConversationIds] = useState<Set<string>>(() => new Set());
+  const [customLists, setCustomLists] = useState<Array<{ id: `list-${string}`; name: string; color: string; memberIds: string[] }>>([]);
+  const [showListBuilder, setShowListBuilder] = useState(false);
+  const [listBuilderStep, setListBuilderStep] = useState<1 | 2>(1);
+  const [listName, setListName] = useState("");
+  const [listColor, setListColor] = useState("indigo");
+  const [listMemberIds, setListMemberIds] = useState<Set<string>>(() => new Set());
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState("");
   const [callMode, setCallMode] = useState<"voice" | "video" | null>(null);
@@ -56,6 +76,9 @@ export function useChatController() {
     conversationList.find((item) => item.id === activeConversationId) ?? conversationList[0];
   const isMuted = mutedConversationIds.has(activeConversationId);
   const isBlocked = blockedConversationIds.has(activeConversationId);
+  const activeGroupMembers = activeConversation.group
+    ? contacts.filter((contact) => activeConversation.memberIds?.includes(contact.id))
+    : [];
 
   const filteredConversations = useMemo(
     () =>
@@ -63,9 +86,15 @@ export function useChatController() {
         .filter((item) =>
           `${item.contact.name} ${item.preview}`.toLowerCase().includes(query.toLowerCase()),
         )
-        .filter((item) => chatFilter === "all" || (chatFilter === "unread" ? item.unread > 0 : item.group))
+        .filter((item) =>
+          chatFilter === "all" ||
+          (chatFilter === "unread" && item.unread > 0) ||
+          (chatFilter === "groups" && item.group) ||
+          (chatFilter.startsWith("list-") &&
+            customLists.find((list) => list.id === chatFilter)?.memberIds.includes(item.id)),
+        )
         .map((item) => ({ ...item, muted: mutedConversationIds.has(item.id) })),
-    [chatFilter, conversationList, mutedConversationIds, query],
+    [chatFilter, conversationList, customLists, mutedConversationIds, query],
   );
   const unreadCount = conversationList.reduce((total, conversation) => total + conversation.unread, 0);
 
@@ -73,6 +102,7 @@ export function useChatController() {
     () => contacts.filter((contact) => contact.name.toLowerCase().includes(query.toLowerCase())),
     [query],
   );
+  const onlineContactCount = contacts.filter((contact) => contact.presence === "online").length;
 
   const searchMatchCount = useMemo(
     () =>
@@ -84,10 +114,88 @@ export function useChatController() {
     [activeConversationId, chatSearch, messages],
   );
 
+  useEffect(() => {
+    return () => {
+      if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
+      mediaRecorderRef.current?.stream.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
   function selectConversation(id: string) {
     setActiveConversationId(id);
     setActiveTab("chats");
     setMobileChatOpen(true);
+    cancelMessageEdit();
+    setReplyTo(null);
+    setDraft("");
+  }
+
+  function beginReply(message: Message) {
+    if (isBlocked || isRecording) return;
+    if (editingMessageId) cancelMessageEdit();
+    setReplyTo({
+      messageId: message.id,
+      author: message.sender === "me" ? "You" : activeConversation.group ? "Group member" : activeConversation.contact.name,
+      preview: messagePreview(message),
+    });
+    setShowEmojiPicker(false);
+  }
+
+  function forwardMessage(recipientIds: Set<string>) {
+    if (!forwardSource) return;
+    const outgoing = conversationList
+      .filter(({ id }) => recipientIds.has(id) && !blockedConversationIds.has(id))
+      .map((conversation) => ({
+        conversation,
+        message: makeOutgoingMessage({ text: forwardSource.text, attachment: forwardSource.attachment, forwarded: true }),
+      }));
+    if (!outgoing.length) return;
+    appendOutgoingMessages(outgoing);
+    setForwardSource(null);
+    notify(outgoing.length === 1 ? `Message forwarded to ${outgoing[0].conversation.contact.name}` : `Message forwarded to ${outgoing.length} chats`);
+  }
+
+  function makeOutgoingMessage(content: Pick<Message, "text" | "attachment" | "replyTo" | "forwarded">): Message {
+    return {
+      ...content,
+      id: crypto.randomUUID(),
+      sender: "me",
+      time: new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date()),
+      status: "sent",
+    };
+  }
+
+  function appendOutgoingMessages(outgoing: { conversation: Conversation; message: Message }[]) {
+    setMessages((current) => {
+      const next = { ...current };
+      for (const { conversation: { id }, message } of outgoing) {
+        next[id] = [...(next[id] ?? []), message];
+      }
+      return next;
+    });
+    const byId = new Map(outgoing.map(({ conversation, message }) => [conversation.id, message]));
+    setConversationList((current) => {
+      const updated = current.map((conversation) => {
+        const message = byId.get(conversation.id);
+        return message ? { ...conversation, preview: messagePreview(message), time: message.time, typing: false } : conversation;
+      });
+      return [true, false].flatMap((pinned) => [
+        ...updated.filter((item) => !!item.pinned === pinned && byId.has(item.id)),
+        ...updated.filter((item) => !!item.pinned === pinned && !byId.has(item.id)),
+      ]);
+    });
+    for (const { conversation: { id, contact }, message } of outgoing) {
+      function scheduleReceipt(status: "delivered" | "read", delay: number) {
+        window.setTimeout(() => {
+          setMessages((current) => ({
+            ...current,
+            [id]: (current[id] ?? []).map((item) => item.id === message.id ? { ...item, status } : item),
+          }));
+        }, delay);
+      }
+      if (contact.presence !== "offline") scheduleReceipt("delivered", 550);
+      if (contact.presence === "online") scheduleReceipt("read", 1650);
+    }
   }
 
   function sendMessage() {
@@ -95,25 +203,42 @@ export function useChatController() {
       notify("Unblock this contact to send messages");
       return;
     }
+    if (editingMessageId) {
+      const text = editDraft.trim();
+      const thread = messages[activeConversationId] ?? [];
+      const original = thread.find((message) => message.id === editingMessageId);
+      if (!text || !original || original.sender !== "me" || !original.text) return;
+      if (text === original.text) {
+        cancelMessageEdit();
+        return;
+      }
+      setMessages((current) => ({
+        ...current,
+        [activeConversationId]: (current[activeConversationId] ?? []).map((message) =>
+          message.id === editingMessageId ? { ...message, text, edited: true } : message,
+        ),
+      }));
+      if (thread.at(-1)?.id === editingMessageId) {
+        setConversationList((current) => current.map((conversation) =>
+          conversation.id === activeConversationId ? { ...conversation, preview: text, time: original.time } : conversation,
+        ));
+      }
+      cancelMessageEdit();
+      notify("Message updated");
+      return;
+    }
     const text = draft.trim();
     if (!text && !pendingAttachment) return;
-    const message: Message = {
-      id: crypto.randomUUID(),
-      sender: "me",
+    const message = makeOutgoingMessage({
       text: text || undefined,
       attachment: pendingAttachment ?? undefined,
-      time: new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date()),
-      status: "sent",
-    };
-    setMessages((current) => ({
-      ...current,
-      [activeConversationId]: [...(current[activeConversationId] ?? []), message],
-    }));
+      replyTo: replyTo ?? undefined,
+    });
+    appendOutgoingMessages([{ conversation: activeConversation, message }]);
     setDraft("");
+    setReplyTo(null);
     setPendingAttachment(null);
     setShowEmojiPicker(false);
-    setToast("Message sent");
-    window.setTimeout(() => setToast(null), 2200);
   }
 
   function startChat(id: string) {
@@ -145,6 +270,8 @@ export function useChatController() {
     });
     setShowBlockConfirm(false);
     setShowDetails(false);
+    setReplyTo(null);
+    cancelMessageEdit();
     notify(isBlocked ? "Contact unblocked" : "Contact blocked");
   }
 
@@ -222,18 +349,17 @@ export function useChatController() {
       time: "Now",
       unread: 0,
       group: true,
+      memberIds: [...selectedMemberIds],
     };
     setConversationList((current) => [group, ...current]);
     setMessages((current) => ({ ...current, [id]: [] }));
-    setActiveConversationId(id);
-    setActiveTab("chats");
-    setMobileChatOpen(true);
+    selectConversation(id);
     setShowCreateGroup(false);
     notify(`${cleanName} created`);
   }
 
   function insertEmoji(emoji: string) {
-    setDraft((current) => `${current}${emoji}`);
+    (editingMessageId ? setEditDraft : setDraft)((current) => `${current}${emoji}`);
     setShowEmojiPicker(false);
   }
 
@@ -249,6 +375,134 @@ export function useChatController() {
       : `${(file.size / 1024 / 1024).toFixed(1)} MB`;
     setPendingAttachment({ kind, name: file.name, meta: size });
     setShowEmojiPicker(false);
+  }
+
+  async function startVoiceRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      notify("Voice recording is not supported in this browser");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recordingChunksRef.current = [];
+      cancelRecordingRef.current = false;
+      recordingSecondsRef.current = 0;
+      setRecordingSeconds(0);
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) recordingChunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
+        recordingTimerRef.current = null;
+        setIsRecording(false);
+        if (!cancelRecordingRef.current && recordingChunksRef.current.length) {
+          const seconds = Math.max(1, recordingSecondsRef.current);
+          setPendingAttachment({
+            kind: "voice",
+            name: "Voice note",
+            meta: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
+          });
+          notify("Voice note ready to send");
+        }
+      };
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+      setShowEmojiPicker(false);
+      setPendingAttachment(null);
+      setIsRecording(true);
+      recordingTimerRef.current = window.setInterval(() => {
+        recordingSecondsRef.current += 1;
+        setRecordingSeconds(recordingSecondsRef.current);
+      }, 1000);
+    } catch {
+      notify("Microphone access is needed to record a voice note");
+    }
+  }
+
+  function finishVoiceRecording() {
+    if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
+  }
+
+  function cancelVoiceRecording() {
+    cancelRecordingRef.current = true;
+    if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
+    else setIsRecording(false);
+  }
+
+  function openListBuilder() {
+    setListName("");
+    setListColor("indigo");
+    setListMemberIds(new Set());
+    setListBuilderStep(1);
+    setShowListBuilder(true);
+  }
+
+  function toggleListMember(id: string) {
+    setListMemberIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function createCustomList() {
+    if (!listName.trim() || listMemberIds.size === 0) return;
+    const id = `list-${crypto.randomUUID()}` as const;
+    setCustomLists((current) => [
+      ...current,
+      { id, name: listName.trim(), color: listColor, memberIds: [...listMemberIds] },
+    ]);
+    setChatFilter(id);
+    setShowListBuilder(false);
+    notify(`${listName.trim()} list created`);
+  }
+
+  function editMessage(id: string) {
+    const message = messages[activeConversationId]?.find((item) => item.id === id);
+    if (isBlocked || isRecording || message?.sender !== "me" || !message.text) return;
+    if (editingMessageId === id) return;
+    setEditingMessageId(id);
+    setEditDraft(message.text);
+    setShowEmojiPicker(false);
+  }
+
+  function cancelMessageEdit() {
+    setEditingMessageId(null);
+    setEditDraft("");
+    setShowEmojiPicker(false);
+  }
+
+  function reactToMessage(id: string, symbol: ReactionEmoji) {
+    if (isBlocked) return;
+    setMessages((current) => ({
+      ...current,
+      [activeConversationId]: (current[activeConversationId] ?? []).map((message) => {
+        if (message.id !== id) return message;
+        const reactions = message.reactions ?? [];
+        const removeOnly = reactions.some((reaction) => reaction.symbol === symbol && reaction.reactedByMe);
+        const next = reactions.map((reaction) => {
+          const add = !removeOnly && reaction.symbol === symbol;
+          return { ...reaction, count: reaction.count - Number(!!reaction.reactedByMe) + Number(add), reactedByMe: add };
+        }).filter((reaction) => reaction.count > 0);
+        if (!removeOnly && !next.some((reaction) => reaction.symbol === symbol)) {
+          next.push({ symbol, count: 1, reactedByMe: true });
+        }
+        return { ...message, reactions: next };
+      }),
+    }));
+  }
+
+  function deleteMessage(id: string) {
+    setMessages((current) => ({
+      ...current,
+      [activeConversationId]: (current[activeConversationId] ?? []).filter((message) => message.id !== id),
+    }));
+    if (editingMessageId === id) cancelMessageEdit();
+    if (replyTo?.messageId === id) setReplyTo(null);
+    notify("Message deleted");
   }
 
   const currentUser = {
@@ -267,6 +521,7 @@ export function useChatController() {
 
   return {
     activeConversation,
+    activeGroupMembers,
     activeConversationId,
     activeTab,
     darkMode,
@@ -276,16 +531,28 @@ export function useChatController() {
     chatSearchOpen,
     callMode,
     currentUser,
-    draft,
+    draft: editingMessageId ? editDraft : draft,
+    editingMessageId,
+    replyTo,
+    forwardSource,
+    forwardRecipients: conversationList.filter(({ id }) => !blockedConversationIds.has(id)),
     filteredContacts,
     filteredConversations,
+    customLists,
+    listBuilderCandidates: conversationList,
+    listBuilderStep,
+    listColor,
+    listMemberIds,
+    listName,
     groupAvatarUrl,
     groupName,
     groupStep,
     messages: messages[activeConversationId] ?? [],
     isMuted,
     isBlocked,
+    isRecording,
     moreOpen,
+    onlineContactCount,
     pendingAttachment,
     profile,
     profileDraft,
@@ -295,9 +562,11 @@ export function useChatController() {
     showCreateGroup,
     mobileChatOpen,
     query,
+    recordingSeconds,
     searchMatchCount,
     showDetails,
     showEditProfile,
+    showListBuilder,
     showMedia,
     showNewChat,
     showEmojiPicker,
@@ -305,11 +574,20 @@ export function useChatController() {
     unreadCount,
     selectConversation,
     createGroup,
+    cancelMessageEdit,
+    beginReply,
+    cancelReply: () => setReplyTo(null),
+    setForwardSource,
+    forwardMessage,
+    reactToMessage,
+    deleteMessage,
+    editMessage,
     sendMessage,
     saveProfile,
     selectProfileImage,
     selectGroupImage,
     selectAttachment,
+    startVoiceRecording,
     confirmBlock,
     notify,
     openChatSearch,
@@ -322,10 +600,14 @@ export function useChatController() {
     setChatSearch,
     setChatSearchOpen,
     setCallMode,
-    setDraft,
+    setDraft: editingMessageId ? setEditDraft : setDraft,
     setQuery,
     setShowDetails,
     setShowEditProfile,
+    setShowListBuilder,
+    setListBuilderStep,
+    setListColor,
+    setListName,
     setShowMedia,
     setShowNewChat,
     setMobileChatOpen,
@@ -338,8 +620,13 @@ export function useChatController() {
     setGroupName,
     setGroupStep,
     startChat,
+    cancelVoiceRecording,
+    finishVoiceRecording,
     toggleMute,
     toggleGroupMember,
+    createCustomList,
+    openListBuilder,
+    toggleListMember,
     insertEmoji,
     updateProfileDraft,
   };

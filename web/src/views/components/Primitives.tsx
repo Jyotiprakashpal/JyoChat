@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ComponentPropsWithRef, ReactNode } from "react";
 import type { Contact } from "../../models/chat";
 import Icon from "./Icon";
 
@@ -35,7 +35,7 @@ export function Input({
   icon,
   className = "",
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { icon?: ReactNode }) {
+}: ComponentPropsWithRef<"input"> & { icon?: ReactNode }) {
   return (
     <label className={`input-shell ${className}`}>
       {icon}

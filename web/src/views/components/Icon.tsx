@@ -13,8 +13,12 @@ interface IconProps {
     | "clip"
     | "mic"
     | "send"
+    | "reply"
+    | "forward"
     | "moon"
     | "mute"
+    | "plus"
+    | "star"
     | "sun"
     | "bell"
     | "lock"
@@ -22,6 +26,8 @@ interface IconProps {
     | "logout"
     | "close"
     | "check"
+    | "doubleCheck"
+    | "back"
     | "arrow";
   size?: "sm" | "md" | "lg";
 }
@@ -40,8 +46,12 @@ const paths: Record<IconProps["name"], React.ReactNode> = {
   clip: <path d="m21.4 11.6-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 1 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8l8.4-8.4" />,
   mic: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" /></>,
   send: <><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></>,
+  reply: <path d="M9 6 3 12l6 6M3 12h11a6 6 0 0 1 6 6" />,
+  forward: <path d="m15 6 6 6-6 6m6-6H10a6 6 0 0 0-6 6" />,
   moon: <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z" />,
   mute: <><path d="M13.7 21a2 2 0 0 1-3.4 0M18 8a6 6 0 0 0-9.3-5M6 8c0 7-3 7-3 9h14M3 3l18 18" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  star: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z" />,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
   bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
   lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
@@ -49,6 +59,8 @@ const paths: Record<IconProps["name"], React.ReactNode> = {
   logout: <><path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-6" /></>,
   close: <path d="m18 6-12 12M6 6l12 12" />,
   check: <path d="m20 6-11 11-5-5" />,
+  doubleCheck: <><path d="m2 12 4 4L16 6" /><path d="m9 15 2 2L22 6" /></>,
+  back: <path d="M20 12H4m7-7-7 7 7 7" />,
   arrow: <path d="m15 18-6-6 6-6" />,
 };
 
