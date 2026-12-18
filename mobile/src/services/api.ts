@@ -1,22 +1,38 @@
 import type { AuthSession } from '../models/auth';
 import type { ApiMessage, Conversation } from '../models/chat';
 
-// The connected device is a physical Android phone, so it cannot use the
-// emulator-only 10.0.2.2 alias. Use the development machine's Wi-Fi address.
-export const API_URL = 'http://192.168.77.252:5000';
+// The mobile app uses the deployed backend in every build.
+export const API_URL = 'https://jyochat.onrender.com';
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
-  });
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.message || 'Request failed');
-  return body;
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(options.headers || {}),
+      },
+    });
+  } catch {
+    throw new Error('Unable to connect to JyoChat. Check your internet connection and try again.');
+  }
+
+  const raw = await response.text();
+  let body: T & { message?: string } | null = null;
+  if (raw.trim()) {
+    try {
+      body = JSON.parse(raw) as T & { message?: string };
+    } catch {
+      if (!response.ok) throw new Error(`JyoChat server error (${response.status}). Please try again.`);
+      throw new Error('The server returned an invalid response. Please try again.');
+    }
+  }
+
+  if (!response.ok) throw new Error(body?.message || `Request failed (${response.status})`);
+  if (!body) throw new Error('The server returned an empty response. Please try again.');
+  return body as T;
 }
 
 export const authApi = {

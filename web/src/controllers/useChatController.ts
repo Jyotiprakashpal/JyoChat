@@ -6,6 +6,7 @@ import {
   messagePreview,
   type ChatFilter,
   type ChatTheme,
+  type Contact,
   type Conversation,
   type Message,
   type MessageQuote,
@@ -25,8 +26,10 @@ export function useChatController() {
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [profileImageError, setProfileImageError] = useState("");
   const [profileImageLoading, setProfileImageLoading] = useState(false);
+  const profileImageRequest = useRef(0);
   const [activeConversationId, setActiveConversationId] = useState("maya");
   const [conversationList, setConversationList] = useState<Conversation[]>(conversations);
+  const [contactList, setContactList] = useState<Contact[]>(contacts);
   const [activeTab, setActiveTab] = useState<TabId>("chats");
   const [query, setQuery] = useState("");
   const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
@@ -80,7 +83,7 @@ export function useChatController() {
   const isMuted = mutedConversationIds.has(activeConversationId);
   const isBlocked = blockedConversationIds.has(activeConversationId);
   const activeGroupMembers = activeConversation.group
-    ? contacts.filter((contact) => activeConversation.memberIds?.includes(contact.id))
+    ? contactList.filter((contact) => activeConversation.memberIds?.includes(contact.id))
     : [];
 
   const filteredConversations = useMemo(
@@ -102,10 +105,14 @@ export function useChatController() {
   const unreadCount = conversationList.reduce((total, conversation) => total + conversation.unread, 0);
 
   const filteredContacts = useMemo(
-    () => contacts.filter((contact) => contact.name.toLowerCase().includes(query.trim().toLowerCase())),
-    [query],
+    () => {
+      const term = query.trim().toLowerCase();
+      return contactList.filter((contact) => contact.name.toLowerCase().includes(term) ||
+        contact.email?.toLowerCase().includes(term));
+    },
+    [contactList, query],
   );
-  const onlineContactCount = contacts.filter((contact) => contact.presence === "online").length;
+  const onlineContactCount = contactList.filter((contact) => contact.presence === "online").length;
 
   const searchMatchCount = useMemo(
     () =>
@@ -244,8 +251,32 @@ export function useChatController() {
     setShowEmojiPicker(false);
   }
 
+  function saveContact(displayName: string, emailAddress: string) {
+    const name = displayName.trim().replace(/\s+/g, " ");
+    const email = emailAddress.trim().toLowerCase();
+    if (!name) return { field: "name", message: "Enter a contact name." } as const;
+    if (email.length > 254 || !/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(email)) {
+      return { field: "email", message: "Enter a valid email address." } as const;
+    }
+    if (contactList.some((person) => person.email?.toLowerCase() === email)) {
+      return { field: "email", message: "A contact with this email address already exists." } as const;
+    }
+    const contact: Contact = {
+      id: `contact-${crypto.randomUUID()}`,
+      name,
+      email,
+      initials: name.split(" ").slice(0, 2).map((word) => [...word][0]).join("").toUpperCase(),
+      color: "violet",
+      presence: "offline",
+    };
+    setContactList((current) => [contact, ...current]);
+    setQuery("");
+    notify(`${name} added to contacts`);
+    return null;
+  }
+
   function startChat(id: string) {
-    const contact = contacts.find((person) => person.id === id);
+    const contact = contactList.find((person) => person.id === id);
     if (!contact) return;
     setConversationList((current) => current.some((conversation) => conversation.id === id)
       ? current
@@ -300,39 +331,58 @@ export function useChatController() {
   }
 
   function closeEditProfile() {
-    setShowEditProfile(false);
-    setProfileDraft(profile);
+    profileImageRequest.current += 1;
+    setProfileImageLoading(false);
     setProfileImageError("");
+    setProfileDraft(profile);
+    setShowEditProfile(false);
   }
 
   function updateProfileDraft(field: "name" | "about", value: string) {
     setProfileDraft((current) => ({ ...current, [field]: value }));
   }
 
-  function selectProfileImage(file?: File) {
+  async function selectProfileImage(file?: File) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setProfileImageError("Choose an image file.");
+    const request = ++profileImageRequest.current;
+    setProfileImageError("");
+    setProfileImageLoading(false);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setProfileImageError("Choose a JPG, PNG, or WebP image.");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setProfileImageError("Profile images must be smaller than 5 MB.");
+      setProfileImageError("Choose a photo that’s 5 MB or smaller.");
       return;
     }
-    setProfileImageError("");
     setProfileImageLoading(true);
-    const avatarUrl = URL.createObjectURL(file);
-    setProfileDraft((current) => ({ ...current, avatarUrl }));
-    setProfileImageLoading(false);
+    try {
+      const avatarUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject();
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      if (request !== profileImageRequest.current) return;
+      const image = new Image();
+      image.src = avatarUrl;
+      await image.decode();
+      if (request === profileImageRequest.current) setProfileDraft((current) => ({ ...current, avatarUrl }));
+    } catch {
+      if (request === profileImageRequest.current) setProfileImageError("Couldn’t read that photo. Try another image.");
+    } finally {
+      if (request === profileImageRequest.current) setProfileImageLoading(false);
+    }
   }
 
   function saveProfile() {
+    if (profileImageLoading) return;
     if (!profileDraft.name.trim()) {
       notify("Please enter your name");
       return;
     }
     setProfile(profileDraft);
-    closeEditProfile();
+    setShowEditProfile(false);
     notify("Profile updated");
   }
 
@@ -583,7 +633,8 @@ export function useChatController() {
     isRecording,
     moreOpen,
     onlineContactCount,
-    contactCount: contacts.length,
+    contactCount: contactList.length,
+    saveContact,
     pendingAttachment,
     profile,
     profileDraft,
@@ -617,7 +668,6 @@ export function useChatController() {
     editMessage,
     sendMessage,
     saveProfile,
-    closeEditProfile,
     selectProfileImage,
     selectGroupImage,
     selectAttachment,
@@ -637,7 +687,7 @@ export function useChatController() {
     setDraft: editingMessageId ? setEditDraft : setDraft,
     setQuery,
     setShowDetails,
-    setShowEditProfile,
+    closeEditProfile,
     setShowListBuilder,
     setListBuilderStep,
     setListColor,

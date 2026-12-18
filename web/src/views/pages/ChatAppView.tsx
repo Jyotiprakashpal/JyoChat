@@ -4,11 +4,19 @@ import { Avatar, Brand, Button, EmptyState, Input, Toggle } from "../components/
 import { ChatListItem, ForwardMessageDialog, MessageBubble, TabBar, TypingIndicator } from "../components/ChatComponents";
 import Icon from "../components/Icon";
 import ComposerEmojiPicker from "../components/ComposerEmojiPicker";
+import AddContactDialog from "../components/AddContactDialog";
+import type { Contact } from "../../models/chat";
+
+function contactStatus(contact: Contact, onlineLabel = "Online") {
+  if (contact.presence === "online") return onlineLabel;
+  return contact.lastSeen ? `Last seen ${contact.lastSeen}` : "Offline";
+}
 
 export default function ChatAppView({ controller, onLogout }: { controller: ChatController; onLogout: () => void }) {
   const [conversationMenuOpen, setConversationMenuOpen] = useState(false);
   const [conversationMoreOpen, setConversationMoreOpen] = useState(false);
   const [disappearingMessages, setDisappearingMessages] = useState(false);
+  const [showAddContact, setShowAddContact] = useState(false);
   const composerInputRef = useRef<HTMLInputElement>(null);
   const emojiPickerId = useId();
   const messageAreaRef = useRef<HTMLDivElement>(null);
@@ -197,7 +205,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
               <Avatar contact={activeConversation.contact} />
               <span>
                 <strong>{activeConversation.contact.name}</strong>
-                <small>{isBlocked ? "Blocked contact" : activeConversation.contact.presence === "online" ? "Online now" : `Last seen ${activeConversation.contact.lastSeen}`}</small>
+                <small>{isBlocked ? "Blocked contact" : contactStatus(activeConversation.contact, "Online now")}</small>
               </span>
             </div>
           )}
@@ -392,13 +400,16 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
             </header>
 
             <div className="contacts-toolbar">
-              <Input icon={<Icon name="search" />} aria-label="Search contacts" placeholder="Search people by name" value={query} onChange={(event) => setQuery(event.target.value)} />
+              <Input icon={<Icon name="search" />} aria-label="Search contacts" placeholder="Search by name or email" value={query} onChange={(event) => setQuery(event.target.value)} />
               <Button variant="secondary" icon={<Icon name="contacts" />} onClick={openCreateGroup}>New group</Button>
             </div>
 
             <div className="contacts-section-heading">
               <span><small>Directory</small><strong>{query ? "Search results" : "All contacts"}</strong></span>
-              <small>{filteredContacts.length} people</small>
+              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                <small className="text-sm text-[var(--ink-soft)]">{filteredContacts.length} {filteredContacts.length === 1 ? "person" : "people"}</small>
+                <Button variant="secondary" className="shrink-0 text-sm focus-visible:outline-2 focus-visible:outline-indigo-500" icon={<Icon name="plus" size="sm" />} onClick={() => setShowAddContact(true)}>Add contact</Button>
+              </div>
             </div>
 
             {filteredContacts.length ? <div className="contacts-grid">
@@ -407,13 +418,13 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
                   <Avatar contact={contact} size="lg" />
                   <span className="contact-card-copy">
                     <strong>{contact.name}</strong>
-                    <small>{contact.presence === "online" ? "Available to chat" : `Last seen ${contact.lastSeen}`}</small>
+                    <small className="wrap-anywhere">{contact.email || contactStatus(contact, "Available to chat")}</small>
                     <span className={`contact-presence contact-presence-${contact.presence}`}><i />{contact.presence}</span>
                   </span>
                   <span className="contact-chat-action"><Icon name="chat" /><small>Message</small></span>
                 </Button>
               ))}
-            </div> : <EmptyState title="No contacts found" body="Try searching for a different name." />}
+            </div> : <EmptyState title="No contacts found" body="Try a different name or email address." />}
           </div>
         </section>
       )}
@@ -492,15 +503,17 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
           onDismiss={() => setForwardSource(null)} onForward={forwardMessage} />
       )}
 
+      {showAddContact && <AddContactDialog onClose={() => setShowAddContact(false)} onSave={controller.saveContact} />}
+
       {showNewChat && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowNewChat(false)}>
           <section className="modal" role="dialog" aria-modal="true" aria-label="New chat" onMouseDown={(event) => event.stopPropagation()}>
             <header><div><small className="eyebrow">Start something</small><h2>New message</h2></div><Button icon={<Icon name="close" />} label="Close" onClick={() => setShowNewChat(false)} /></header>
-            <Input icon={<Icon name="search" />} aria-label="Find people" placeholder="Search by name" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
+            <Input icon={<Icon name="search" />} aria-label="Find people" placeholder="Search by name or email" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
             <Button variant="secondary" className="new-group" onClick={openCreateGroup}><span className="group-icon"><Icon name="contacts" /></span><span><strong>Create a group</strong><small>Bring people together</small></span><Icon name="arrow" /></Button>
             <small className="section-label">{query.trim() ? "Search results" : "All contacts"}</small>
             <div className="contact-list compact">
-              {filteredContacts.map((contact) => <Button key={contact.id} className="contact-row" onClick={() => startChat(contact.id)}><Avatar contact={contact} /><span><strong>{contact.name}</strong><small>{contact.presence === "online" ? "Online" : `Last seen ${contact.lastSeen}`}</small></span></Button>)}
+              {filteredContacts.map((contact) => <Button key={contact.id} className="contact-row" onClick={() => startChat(contact.id)}><Avatar contact={contact} /><span className="min-w-0 wrap-anywhere"><strong>{contact.name}</strong><small>{contact.email || contactStatus(contact)}</small></span></Button>)}
               {!filteredContacts.length && <p className="text-sm text-[var(--ink-soft)]">No contacts match your search.</p>}
             </div>
           </section>
@@ -528,7 +541,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
                     return (
                       <Button key={contact.id} className={`group-member ${selected ? "is-selected" : ""}`} onClick={() => toggleGroupMember(contact.id)}>
                         <Avatar contact={contact} />
-                        <span><strong>{contact.name}</strong><small>{contact.presence === "online" ? "Online" : `Last seen ${contact.lastSeen}`}</small></span>
+                        <span><strong>{contact.name}</strong><small>{contactStatus(contact)}</small></span>
                         <span className="member-check">{selected && <Icon name="check" size="sm" />}</span>
                       </Button>
                     );
@@ -631,7 +644,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
             <span className="profile-orbit" />
             <Avatar contact={activeConversation.contact} size="xl" />
             <h2>{activeConversation.contact.name}</h2>
-            <p>{activeConversation.group ? `${activeGroupMembers.length + 1} members` : activeConversation.contact.presence === "online" ? "Online now" : `Last seen ${activeConversation.contact.lastSeen}`}</p>
+            <p>{activeConversation.group ? `${activeGroupMembers.length + 1} members` : contactStatus(activeConversation.contact, "Online now")}</p>
             <small>{activeConversation.group ? "A shared space on Jyochat" : "Connected on Jyochat"}</small>
           </div>
           <div className="detail-actions">
@@ -658,7 +671,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
                 {activeGroupMembers.map((member, index) => (
                   <div className="group-member-info" key={member.id}>
                     <Avatar contact={member} />
-                    <span><strong>{member.name}</strong><small>{member.presence === "online" ? "Online" : `Last seen ${member.lastSeen}`}</small></span>
+                    <span><strong>{member.name}</strong><small>{contactStatus(member)}</small></span>
                     {index === 0 && <b>Admin</b>}
                   </div>
                 ))}
