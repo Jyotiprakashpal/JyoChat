@@ -15,7 +15,7 @@ import {
 } from "../models/chat";
 
 // MVC Controller: owns presentation state and user actions; it renders no UI.
-export function useChatController() {
+export function useChatController(initialUser?: { id?: string; name?: string; email?: string; avatar?: string }) {
   const [profile, setProfile] = useState({
     name: "Jordan Lee",
     email: "jordan@example.com",
@@ -27,6 +27,19 @@ export function useChatController() {
   const [profileImageError, setProfileImageError] = useState("");
   const [profileImageLoading, setProfileImageLoading] = useState(false);
   const profileImageRequest = useRef(0);
+
+  useEffect(() => {
+    if (!initialUser) return;
+    const nextProfile = {
+      name: initialUser.name || "JyoChat user",
+      email: initialUser.email || "",
+      about: "Available and happy to chat.",
+      avatarUrl: initialUser.avatar || "",
+    };
+    setProfile(nextProfile);
+    setProfileDraft(nextProfile);
+  }, [initialUser?.id, initialUser?.name, initialUser?.email, initialUser?.avatar]);
+
   const [activeConversationId, setActiveConversationId] = useState("maya");
   const [conversationList, setConversationList] = useState<Conversation[]>(conversations);
   const [contactList, setContactList] = useState<Contact[]>(contacts);

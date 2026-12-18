@@ -76,6 +76,7 @@ export function useAuthController() {
     error,
     fields,
     isAuthenticated: Boolean(session),
+    session,
     isSubmitting,
     isSyncing,
     mode,
