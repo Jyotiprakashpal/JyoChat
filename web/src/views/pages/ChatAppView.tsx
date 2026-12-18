@@ -50,6 +50,8 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
     pendingAttachment,
     profile,
     profileDraft,
+    profileImageError,
+    profileImageLoading,
     selectedMedia,
     selectedMemberIds,
     query,
@@ -95,7 +97,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
     setDraft,
     setQuery,
     setShowDetails,
-    setShowEditProfile,
+    closeEditProfile,
     setShowListBuilder,
     setListBuilderStep,
     setListColor,
@@ -139,8 +141,11 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
     setConversationMoreOpen(false);
   }
 
+  const detailsOpen = activeTab === "chats" && showDetails;
+  const nightWorkspace = activeTab === "chats" && chatTheme === "midnight";
+
   return (
-    <main className={`app-shell ${darkMode ? "dark" : ""} ${mobileChatOpen && activeTab === "chats" ? "mobile-chat-open" : ""}`}>
+    <main className={`app-shell ${darkMode ? "dark" : ""} ${nightWorkspace ? "is-night-workspace" : ""} ${detailsOpen ? "has-chat-details" : ""} ${mobileChatOpen && activeTab === "chats" ? "mobile-chat-open" : ""}`}>
       <aside className="sidebar">
         <Brand compact />
         <nav className="side-nav" aria-label="Primary navigation">
@@ -381,7 +386,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
               </div>
               <div className="contacts-hero-side">
                 <div className="contact-stat"><strong>{onlineContactCount}</strong><span><i />Online now</span></div>
-                <div className="contact-stat"><strong>{filteredContacts.length}</strong><span>Saved contacts</span></div>
+                <div className="contact-stat"><strong>{controller.contactCount}</strong><span>Saved contacts</span></div>
                 <Button variant="primary" icon={<Icon name="compose" />} onClick={() => setShowNewChat(true)}>New conversation</Button>
               </div>
             </header>
@@ -396,7 +401,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
               <small>{filteredContacts.length} people</small>
             </div>
 
-            <div className="contacts-grid">
+            {filteredContacts.length ? <div className="contacts-grid">
               {filteredContacts.map((contact) => (
                 <Button key={contact.id} className="premium-contact-card" onClick={() => startChat(contact.id)}>
                   <Avatar contact={contact} size="lg" />
@@ -408,7 +413,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
                   <span className="contact-chat-action"><Icon name="chat" /><small>Message</small></span>
                 </Button>
               ))}
-            </div>
+            </div> : <EmptyState title="No contacts found" body="Try searching for a different name." />}
           </div>
         </section>
       )}
@@ -491,11 +496,12 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowNewChat(false)}>
           <section className="modal" role="dialog" aria-modal="true" aria-label="New chat" onMouseDown={(event) => event.stopPropagation()}>
             <header><div><small className="eyebrow">Start something</small><h2>New message</h2></div><Button icon={<Icon name="close" />} label="Close" onClick={() => setShowNewChat(false)} /></header>
-            <Input icon={<Icon name="search" />} aria-label="Find people" placeholder="Search by name or email" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
+            <Input icon={<Icon name="search" />} aria-label="Find people" placeholder="Search by name" value={query} onChange={(event) => setQuery(event.target.value)} autoFocus />
             <Button variant="secondary" className="new-group" onClick={openCreateGroup}><span className="group-icon"><Icon name="contacts" /></span><span><strong>Create a group</strong><small>Bring people together</small></span><Icon name="arrow" /></Button>
-            <small className="section-label">Suggested</small>
+            <small className="section-label">{query.trim() ? "Search results" : "All contacts"}</small>
             <div className="contact-list compact">
-              {filteredContacts.slice(0, 5).map((contact) => <Button key={contact.id} className="contact-row" onClick={() => startChat(contact.id)}><Avatar contact={contact} /><span><strong>{contact.name}</strong><small>{contact.presence === "online" ? "Online" : `Last seen ${contact.lastSeen}`}</small></span></Button>)}
+              {filteredContacts.map((contact) => <Button key={contact.id} className="contact-row" onClick={() => startChat(contact.id)}><Avatar contact={contact} /><span><strong>{contact.name}</strong><small>{contact.presence === "online" ? "Online" : `Last seen ${contact.lastSeen}`}</small></span></Button>)}
+              {!filteredContacts.length && <p className="text-sm text-[var(--ink-soft)]">No contacts match your search.</p>}
             </div>
           </section>
         </div>
@@ -618,8 +624,8 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
         </div>
       )}
 
-      {showDetails && (
-        <aside className="details-drawer">
+      {detailsOpen && (
+        <aside className="details-drawer" aria-label={activeConversation.group ? "Group info" : "Contact info"}>
           <header><span className="details-header-mark"><Icon name={activeConversation.group ? "contacts" : "user"} size="sm" /></span><strong>{activeConversation.group ? "Group info" : "Contact info"}</strong><Button icon={<Icon name="close" />} label="Close details" onClick={() => setShowDetails(false)} /></header>
           <div className="details-profile-hero">
             <span className="profile-orbit" />
@@ -675,6 +681,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
                   key={theme}
                   className={`theme-option theme-swatch-${theme} ${chatTheme === theme ? "is-active" : ""}`}
                   label={`${label} chat theme`}
+                  aria-pressed={chatTheme === theme}
                   onClick={() => setChatTheme(theme)}
                 >
                   <span className="theme-preview">
@@ -743,19 +750,29 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
       )}
 
       {showEditProfile && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowEditProfile(false)}>
-          <section className="edit-profile-modal" role="dialog" aria-modal="true" aria-label="Edit profile" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="modal-backdrop" role="presentation" onMouseDown={closeEditProfile}>
+          <section className="edit-profile-modal" role="dialog" aria-modal="true" aria-label="Edit profile" onMouseDown={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") closeEditProfile(); }}>
             <header>
               <div><small className="eyebrow">Your identity</small><h2>Edit profile</h2></div>
-              <Button icon={<Icon name="close" />} label="Close profile editor" onClick={() => setShowEditProfile(false)} />
+              <Button icon={<Icon name="close" />} label="Close profile editor" onClick={closeEditProfile} />
             </header>
             <div className="avatar-editor">
               <Avatar contact={{ ...currentUser, name: profileDraft.name || currentUser.name, avatarUrl: profileDraft.avatarUrl }} size="xl" />
-              <label className="upload-button">
-                <Icon name="compose" />
-                <span>Upload photo<small>JPG or PNG, up to 5 MB</small></span>
-                <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => selectProfileImage(event.target.files?.[0])} />
-              </label>
+              <div className="grid min-w-0 flex-1 justify-items-start gap-2">
+                <label className="upload-button max-w-full py-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-indigo-500">
+                  <Icon name="compose" />
+                  <span className="min-w-0 text-sm">{profileDraft.avatarUrl ? "Change photo" : "Upload photo"}</span>
+                  <input type="file" aria-describedby={profileImageError ? "profile-photo-help profile-photo-error" : "profile-photo-help"} aria-invalid={!!profileImageError}
+                    accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      void selectProfileImage(file);
+                    }} />
+                </label>
+                <p id="profile-photo-help" className="text-sm text-[var(--ink-soft)]">JPG, PNG, or WebP · 5 MB max</p>
+                {profileImageLoading && <p role="status" className="text-sm text-[var(--ink-soft)]">Checking photo…</p>}
+                {profileImageError && <p id="profile-photo-error" role="alert" className="text-sm font-medium text-red-700 dark:text-red-300">{profileImageError}</p>}
+              </div>
             </div>
             <div className="profile-form">
               <label className="field-group">
@@ -772,8 +789,8 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
               </label>
             </div>
             <div className="profile-modal-actions">
-              <Button variant="secondary" onClick={() => setShowEditProfile(false)}>Cancel</Button>
-              <Button variant="primary" onClick={saveProfile}>Save changes</Button>
+              <Button variant="secondary" onClick={closeEditProfile}>Cancel</Button>
+              <Button variant="primary" onClick={saveProfile} disabled={profileImageLoading}>Save changes</Button>
             </div>
           </section>
         </div>
@@ -795,7 +812,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
         </div>
       )}
 
-      {toast && <div className="toast"><span><Icon name="check" /></span>{toast}</div>}
+      <p className="sr-only" role="status">{toast}</p>
     </main>
   );
 }

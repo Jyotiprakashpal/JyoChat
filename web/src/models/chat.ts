@@ -156,8 +156,31 @@ export const initialMessages: Record<string, Message[]> = {
   ],
 };
 
+const demoContactNames = [
+  "Aarav Mehta", "Isabella Rossi", "Oliver Bennett", "Amara Okafor", "Zoe Martin",
+  "Kabir Shah", "Hana Kim", "Leo Garcia", "Priya Nair", "Lucas Almeida",
+  "Nora Fischer", "Samir Khan", "Chloe Dubois", "Daniel Park", "Aisha Rahman",
+  "Mateo Silva", "Emma Wilson", "Yuki Tanaka", "Rohan Iyer", "Layla Hassan",
+  "Elena Petrova", "Finn O’Connor", "Neha Kapoor", "Julian Rivera", "Mila Novak",
+  "Arjun Rao", "Lina Haddad", "Oscar Lindberg", "Keira Murphy", "Theo Laurent",
+  "Anika Das", "Jasper Reed", "Ines Costa", "Muhammad Ali", "Eva van Dijk",
+  "Meera Joshi", "Ben Carter", "Rosa Morales", "Minh Nguyen", "Sana Malik",
+];
+const demoPresences: Presence[] = ["online", "offline", "away", "online", "offline"];
+
 export const contacts: Contact[] = [
   ...conversations.map((item) => item.contact),
   { id: "ava", name: "Ava Patel", initials: "AP", color: "rose", presence: "online" },
   { id: "ethan", name: "Ethan Brooks", initials: "EB", color: "sky", presence: "offline", lastSeen: "3h ago" },
+  ...demoContactNames.map((name, index): Contact => {
+    const presence = demoPresences[index % demoPresences.length];
+    return {
+      id: `demo-contact-${index + 1}`,
+      name,
+      initials: name.split(" ").slice(0, 2).map((part) => part[0]).join(""),
+      color: colors[index % colors.length],
+      presence,
+      lastSeen: presence === "away" ? `${12 + index}m ago` : presence === "offline" ? `${1 + index % 5}h ago` : undefined,
+    };
+  }),
 ];

@@ -1,0 +1,12 @@
+{
+  "name": "jyochat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node -e \"const { spawn } = require('node:child_process'); const command = process.platform === 'win32' ? (process.env.ComSpec || 'cmd.exe') : 'npm'; const args = process.platform === 'win32' ? ['/d', '/s', '/c', 'npm run dev'] : ['run', 'dev']; for (const directory of ['backend', 'web']) spawn(command, args, { cwd: directory, env: process.env, stdio: 'inherit' });\"",
+    "dev:web": "npm --prefix web run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "build:web": "npm --prefix web run build"
+  }
+}

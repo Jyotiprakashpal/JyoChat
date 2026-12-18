@@ -23,6 +23,8 @@ export function useChatController() {
   });
   const [profileDraft, setProfileDraft] = useState(profile);
   const [showEditProfile, setShowEditProfile] = useState(false);
+  const [profileImageError, setProfileImageError] = useState("");
+  const [profileImageLoading, setProfileImageLoading] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState("maya");
   const [conversationList, setConversationList] = useState<Conversation[]>(conversations);
   const [activeTab, setActiveTab] = useState<TabId>("chats");
@@ -53,7 +55,7 @@ export function useChatController() {
   const [groupAvatarUrl, setGroupAvatarUrl] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
-  const [chatTheme, setChatTheme] = useState<ChatTheme>("dune");
+  const [chatThemes, setChatThemes] = useState<Partial<Record<string, ChatTheme>>>({});
   const [mutedConversationIds, setMutedConversationIds] = useState<Set<string>>(
     () => new Set(conversations.filter((conversation) => conversation.muted).map((conversation) => conversation.id)),
   );
@@ -74,6 +76,7 @@ export function useChatController() {
 
   const activeConversation =
     conversationList.find((item) => item.id === activeConversationId) ?? conversationList[0];
+  const chatTheme = chatThemes[activeConversation.id] ?? "dune";
   const isMuted = mutedConversationIds.has(activeConversationId);
   const isBlocked = blockedConversationIds.has(activeConversationId);
   const activeGroupMembers = activeConversation.group
@@ -99,7 +102,7 @@ export function useChatController() {
   const unreadCount = conversationList.reduce((total, conversation) => total + conversation.unread, 0);
 
   const filteredContacts = useMemo(
-    () => contacts.filter((contact) => contact.name.toLowerCase().includes(query.toLowerCase())),
+    () => contacts.filter((contact) => contact.name.toLowerCase().includes(query.trim().toLowerCase())),
     [query],
   );
   const onlineContactCount = contacts.filter((contact) => contact.presence === "online").length;
@@ -242,6 +245,15 @@ export function useChatController() {
   }
 
   function startChat(id: string) {
+    const contact = contacts.find((person) => person.id === id);
+    if (!contact) return;
+    setConversationList((current) => current.some((conversation) => conversation.id === id)
+      ? current
+      : [...current.filter((conversation) => conversation.pinned),
+          { id, contact, preview: "Start a conversation", time: "", unread: 0 },
+          ...current.filter((conversation) => !conversation.pinned)]);
+    setQuery("");
+    setChatFilter("all");
     selectConversation(id);
     setShowNewChat(false);
   }
@@ -283,7 +295,14 @@ export function useChatController() {
 
   function openEditProfile() {
     setProfileDraft(profile);
+    setProfileImageError("");
     setShowEditProfile(true);
+  }
+
+  function closeEditProfile() {
+    setShowEditProfile(false);
+    setProfileDraft(profile);
+    setProfileImageError("");
   }
 
   function updateProfileDraft(field: "name" | "about", value: string) {
@@ -292,8 +311,19 @@ export function useChatController() {
 
   function selectProfileImage(file?: File) {
     if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setProfileImageError("Choose an image file.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileImageError("Profile images must be smaller than 5 MB.");
+      return;
+    }
+    setProfileImageError("");
+    setProfileImageLoading(true);
     const avatarUrl = URL.createObjectURL(file);
     setProfileDraft((current) => ({ ...current, avatarUrl }));
+    setProfileImageLoading(false);
   }
 
   function saveProfile() {
@@ -302,7 +332,7 @@ export function useChatController() {
       return;
     }
     setProfile(profileDraft);
-    setShowEditProfile(false);
+    closeEditProfile();
     notify("Profile updated");
   }
 
@@ -553,9 +583,12 @@ export function useChatController() {
     isRecording,
     moreOpen,
     onlineContactCount,
+    contactCount: contacts.length,
     pendingAttachment,
     profile,
     profileDraft,
+    profileImageError,
+    profileImageLoading,
     selectedMedia,
     selectedMemberIds,
     showBlockConfirm,
@@ -584,6 +617,7 @@ export function useChatController() {
     editMessage,
     sendMessage,
     saveProfile,
+    closeEditProfile,
     selectProfileImage,
     selectGroupImage,
     selectAttachment,
@@ -595,7 +629,7 @@ export function useChatController() {
     openCreateGroup,
     setActiveTab,
     setDarkMode,
-    setChatTheme,
+    setChatTheme: (theme: ChatTheme) => setChatThemes((current) => ({ ...current, [activeConversation.id]: theme })),
     setChatFilter,
     setChatSearch,
     setChatSearchOpen,
