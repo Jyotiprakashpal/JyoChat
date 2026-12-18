@@ -2,6 +2,7 @@ import { useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authApi } from '../services/api';
 import type { AuthMode, AuthSession } from '../models/auth';
+import { devCredentials } from '../config/devCredentials';
 
 const SESSION_KEY = '@jyochat/session';
 
@@ -11,12 +12,14 @@ export function useAuthController() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(__DEV__ && devCredentials.enabled ? devCredentials.email : '');
+  const [password, setPassword] = useState(__DEV__ && devCredentials.enabled ? devCredentials.password : '');
 
   async function restoreSession() {
     const value = await AsyncStorage.getItem(SESSION_KEY);
-    if (value) setSession(JSON.parse(value));
+    if (value) {
+      setSession(JSON.parse(value));
+    }
   }
 
   async function submit() {
