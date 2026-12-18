@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import { createConversation, listConversations, listMessages, listUsers, markRead, sendMessage } from '../controllers/chatController.js';
+import { createConversation, listConversations, listMessages, listUsers, markRead, sendMessage, updateProfile } from '../controllers/chatController.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 router.use(requireAuth);
 router.get('/users', listUsers);
+router.patch('/profile', updateProfile);
 router.get('/conversations', listConversations);
 router.post('/conversations', createConversation);
 router.get('/conversations/:conversationId/messages', listMessages);

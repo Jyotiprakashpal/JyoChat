@@ -48,3 +48,11 @@ export async function updatePresence(id, isOnline) {
   const { rows } = await query('UPDATE users SET is_online = $2, last_seen = NOW(), updated_at = NOW() WHERE id = $1 RETURNING *', [id, isOnline]);
   return rows[0] || null;
 }
+
+export async function updateProfile(id, { name, avatar }) {
+  const { rows } = await query(
+    'UPDATE users SET name = COALESCE($2, name), avatar = COALESCE($3, avatar), updated_at = NOW() WHERE id = $1 RETURNING *',
+    [id, name ?? null, avatar ?? null],
+  );
+  return rows[0] || null;
+}

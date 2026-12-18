@@ -1,6 +1,6 @@
 import { env } from '../config/env.js';
 import { createMessage, findLatest, listByConversation, listLatestByConversations, markRead as markMessagesRead } from '../models/Message.js';
-import { findById, listOtherUsers, toPublic } from '../models/User.js';
+import { findById, listOtherUsers, toPublic, updateProfile as updateUserProfile } from '../models/User.js';
 import { conversationKey, serializeMessage } from '../utils/auth.js';
 
 async function participantsForKey(key) {
@@ -15,6 +15,16 @@ async function getAuthorizedKey(req, conversationId) {
 
 export async function listUsers(req, res) {
   res.json((await listOtherUsers(req.user.id)).map(toPublic));
+}
+
+export async function updateProfile(req, res) {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : undefined;
+  const avatar = typeof req.body.avatar === 'string' ? req.body.avatar : undefined;
+  if (name !== undefined && (name.length < 2 || name.length > 80)) return res.status(400).json({ message: 'Name must be between 2 and 80 characters' });
+  if (avatar !== undefined && avatar && (!avatar.startsWith('data:image/') || Buffer.byteLength(avatar, 'utf8') > Math.ceil(env.maxImageBytes * 1.4))) return res.status(413).json({ message: 'Profile image must be a valid base64 image under 8 MB' });
+  const user = await updateUserProfile(req.user.id, { name, avatar });
+  if (!user) return res.status(404).json({ message: 'User account not found' });
+  res.json(toPublic(user));
 }
 
 export async function createConversation(req, res) {

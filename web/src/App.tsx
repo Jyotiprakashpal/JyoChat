@@ -8,7 +8,7 @@ import SyncingPage from "./views/pages/SyncingPage";
 // MVC composition root: controllers own behavior and views only render controller state.
 export default function App() {
   const authController = useAuthController();
-  const chatController = useChatController(authController.session?.user);
+  const chatController = useChatController(authController.session);
 
   useEffect(() => {
     if (authController.isAuthenticated) {

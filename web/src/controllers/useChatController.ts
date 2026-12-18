@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { profileApi, type AuthSession } from "../services/api";
 import {
   contacts,
   conversations,
@@ -15,7 +16,8 @@ import {
 } from "../models/chat";
 
 // MVC Controller: owns presentation state and user actions; it renders no UI.
-export function useChatController(initialUser?: { id?: string; name?: string; email?: string; avatar?: string }) {
+export function useChatController(initialSession?: AuthSession | null) {
+  const initialUser = initialSession?.user;
   const [profile, setProfile] = useState({
     name: "Jordan Lee",
     email: "jordan@example.com",
@@ -388,15 +390,31 @@ export function useChatController(initialUser?: { id?: string; name?: string; em
     }
   }
 
-  function saveProfile() {
+  async function saveProfile() {
     if (profileImageLoading) return;
     if (!profileDraft.name.trim()) {
       notify("Please enter your name");
       return;
     }
-    setProfile(profileDraft);
-    setShowEditProfile(false);
-    notify("Profile updated");
+    try {
+      const savedUser = initialSession?.token
+        ? await profileApi.update(initialSession.token, { name: profileDraft.name.trim(), avatar: profileDraft.avatarUrl })
+        : null;
+      const nextProfile = { ...profileDraft, name: savedUser?.name || profileDraft.name.trim(), avatarUrl: savedUser?.avatar || profileDraft.avatarUrl };
+      setProfile(nextProfile);
+      if (initialSession) {
+        const savedSession = window.localStorage.getItem("jyochat.session");
+        if (savedSession) {
+          const nextSession = JSON.parse(savedSession) as AuthSession;
+          nextSession.user = { ...nextSession.user, ...(savedUser || {}), name: nextProfile.name, avatar: nextProfile.avatarUrl };
+          window.localStorage.setItem("jyochat.session", JSON.stringify(nextSession));
+        }
+      }
+      setShowEditProfile(false);
+      notify("Profile updated");
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : "Unable to update profile");
+    }
   }
 
   function openCreateGroup() {

@@ -5,4 +5,5 @@ export const API_ENDPOINTS = {
     login: "/api/auth/login",
     register: "/api/auth/register",
   },
+  profile: "/api/profile",
 } as const;

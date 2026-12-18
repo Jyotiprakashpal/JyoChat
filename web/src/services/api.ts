@@ -46,3 +46,7 @@ export const authApi = {
   login: (email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.login, { method: "POST", body: JSON.stringify({ email, password }) }),
   register: (name: string, email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.register, { method: "POST", body: JSON.stringify({ name, email, password }) }),
 };
+
+export const profileApi = {
+  update: (token: string, profile: { name?: string; avatar?: string }) => request<AuthUser>(API_ENDPOINTS.profile, { method: "PATCH", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(profile) }),
+};
