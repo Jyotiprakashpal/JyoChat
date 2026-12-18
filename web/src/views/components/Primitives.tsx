@@ -33,13 +33,15 @@ export function Button({
 
 export function Input({
   icon,
+  endAdornment,
   className = "",
   ...props
-}: ComponentPropsWithRef<"input"> & { icon?: ReactNode }) {
+}: ComponentPropsWithRef<"input"> & { icon?: ReactNode; endAdornment?: ReactNode }) {
   return (
     <label className={`input-shell ${className}`}>
       {icon}
       <input {...props} />
+      {endAdornment}
     </label>
   );
 }

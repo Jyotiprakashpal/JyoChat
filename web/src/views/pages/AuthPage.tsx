@@ -1,10 +1,12 @@
+import { useState } from "react";
 import type { AuthController } from "../../controllers/useAuthController";
 import { Brand, Button, Input } from "../components/Primitives";
 import Icon from "../components/Icon";
 
 // MVC View: renders authentication state and delegates all behavior to its controller.
 export default function AuthPage({ controller }: { controller: AuthController }) {
-  const { error, fields, mode, notice, changeMode, submit, updateField } = controller;
+  const { error, fields, isSubmitting, mode, notice, changeMode, submit, updateField } = controller;
+  const [showPassword, setShowPassword] = useState(false);
   const isRegister = mode === "register";
   const isForgot = mode === "forgot";
 
@@ -117,12 +119,13 @@ export default function AuthPage({ controller }: { controller: AuthController })
                 </span>
                 <Input
                   icon={<Icon name="lock" />}
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   autoComplete={isRegister ? "new-password" : "current-password"}
                   placeholder={isRegister ? "At least 6 characters" : "Enter your password"}
                   value={fields.password}
                   onChange={(event) => updateField("password", event.target.value)}
                   aria-label="Password"
+                  endAdornment={<button type="button" className="password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((visible) => !visible)}><Icon name={showPassword ? "eyeOff" : "eye"} size="sm" /></button>}
                 />
               </label>
             )}
@@ -138,9 +141,8 @@ export default function AuthPage({ controller }: { controller: AuthController })
             {error && <div className="auth-message auth-error" role="alert">{error}</div>}
             {notice && <div className="auth-message auth-success"><Icon name="check" />{notice}</div>}
 
-            <Button variant="primary" type="submit" className="auth-submit">
-              {isForgot ? "Send reset link" : isRegister ? "Create account" : "Sign in"}
-              <span className="submit-arrow">→</span>
+            <Button variant="primary" type="submit" className="auth-submit" disabled={isSubmitting} aria-busy={isSubmitting}>
+              {isSubmitting ? <><span className="button-spinner" aria-hidden="true" /> {isForgot ? "Sending..." : isRegister ? "Creating..." : "Signing in..."}</> : <>{isForgot ? "Send reset link" : isRegister ? "Create account" : "Sign in"}<span className="submit-arrow">→</span></>}
             </Button>
           </form>
 

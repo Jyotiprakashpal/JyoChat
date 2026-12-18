@@ -9,6 +9,6 @@ export interface AuthFields {
 
 export const emptyAuthFields: AuthFields = {
   name: "",
-  email: "demo@jyochat.com",
-  password: "jyochat123",
+  email: "paljyotiprakash17@gmail.com",
+  password: "Jyoti@123",
 };

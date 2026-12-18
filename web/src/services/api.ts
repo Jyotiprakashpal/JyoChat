@@ -1,0 +1,48 @@
+import { API_BASE_URL, API_ENDPOINTS } from "../config/endpoints";
+
+export interface AuthUser {
+  id: string;
+  _id: string;
+  name: string;
+  username?: string;
+  email: string;
+  avatar?: string;
+  status?: string;
+  lastSeen?: string;
+}
+
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+}
+
+async function request<T>(path: string, options: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    });
+  } catch {
+    throw new Error("Unable to connect to JyoChat. Check your internet connection and try again.");
+  }
+
+  const raw = await response.text();
+  let body: (T & { message?: string }) | null = null;
+  if (raw.trim()) {
+    try {
+      body = JSON.parse(raw) as T & { message?: string };
+    } catch {
+      throw new Error(response.ok ? "The server returned an invalid response." : `JyoChat server error (${response.status}).`);
+    }
+  }
+
+  if (!response.ok) throw new Error(body?.message || `Request failed (${response.status}).`);
+  if (!body) throw new Error("The server returned an empty response.");
+  return body as T;
+}
+
+export const authApi = {
+  login: (email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.login, { method: "POST", body: JSON.stringify({ email, password }) }),
+  register: (name: string, email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.register, { method: "POST", body: JSON.stringify({ name, email, password }) }),
+};
