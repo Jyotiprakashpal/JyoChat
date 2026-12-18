@@ -11,7 +11,6 @@ export async function connectDatabase() {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name VARCHAR(80) NOT NULL,
-      username VARCHAR(40),
       email VARCHAR(320) NOT NULL UNIQUE,
       password TEXT NOT NULL,
       avatar TEXT NOT NULL DEFAULT '',
@@ -39,6 +38,8 @@ export async function connectDatabase() {
       force_update BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT '';
+    ALTER TABLE users DROP COLUMN IF EXISTS username;
     CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages (conversation_key, created_at DESC);
   `);
   console.log('PostgreSQL connected');

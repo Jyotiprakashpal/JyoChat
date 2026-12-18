@@ -7,7 +7,6 @@ export function toPublic(user) {
     id: user.id,
     _id: user.id,
     name: user.name,
-    username: user.username || undefined,
     email: user.email,
     avatar: user.avatar || '',
     status: user.status || '',

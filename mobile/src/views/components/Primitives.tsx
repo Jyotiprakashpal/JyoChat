@@ -5,7 +5,7 @@ import type { AuthUser } from '../../models/auth';
 export function Brand() { return <Text style={styles.brand}>◉ JyoChat</Text>; }
 
 export function Avatar({ user, size = 46 }: { user?: Partial<AuthUser> | null; size?: number }) {
-  const label = (user?.name || user?.username || 'U').slice(0, 1).toUpperCase();
+  const label = (user?.name || 'U').slice(0, 1).toUpperCase();
   return <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}><Text style={styles.avatarText}>{label}</Text></View>;
 }
 

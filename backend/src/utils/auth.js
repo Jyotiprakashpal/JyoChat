@@ -18,7 +18,6 @@ export function serializeMessage(message) {
     id: message.sender.id,
     _id: message.sender.id,
     name: message.sender.name,
-    username: message.sender.username || undefined,
     email: message.sender.email,
     avatar: message.sender.avatar || '',
     status: message.sender.status || '',

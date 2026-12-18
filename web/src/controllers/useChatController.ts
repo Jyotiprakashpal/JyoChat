@@ -28,6 +28,8 @@ export function useChatController(initialSession?: AuthSession | null) {
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [profileImageError, setProfileImageError] = useState("");
   const [profileImageLoading, setProfileImageLoading] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileSaveError, setProfileSaveError] = useState("");
   const profileImageRequest = useRef(0);
 
   useEffect(() => {
@@ -342,6 +344,7 @@ export function useChatController(initialSession?: AuthSession | null) {
   function openEditProfile() {
     setProfileDraft(profile);
     setProfileImageError("");
+    setProfileSaveError("");
     setShowEditProfile(true);
   }
 
@@ -349,6 +352,7 @@ export function useChatController(initialSession?: AuthSession | null) {
     profileImageRequest.current += 1;
     setProfileImageLoading(false);
     setProfileImageError("");
+    setProfileSaveError("");
     setProfileDraft(profile);
     setShowEditProfile(false);
   }
@@ -391,11 +395,13 @@ export function useChatController(initialSession?: AuthSession | null) {
   }
 
   async function saveProfile() {
-    if (profileImageLoading) return;
+    if (profileImageLoading || profileSaving) return;
     if (!profileDraft.name.trim()) {
       notify("Please enter your name");
       return;
     }
+    setProfileSaving(true);
+    setProfileSaveError("");
     try {
       const savedUser = initialSession?.token
         ? await profileApi.update(initialSession.token, { name: profileDraft.name.trim(), avatar: profileDraft.avatarUrl })
@@ -413,7 +419,11 @@ export function useChatController(initialSession?: AuthSession | null) {
       setShowEditProfile(false);
       notify("Profile updated");
     } catch (cause) {
-      notify(cause instanceof Error ? cause.message : "Unable to update profile");
+      const message = cause instanceof Error ? cause.message : "Unable to update profile";
+      setProfileSaveError(message);
+      notify(message);
+    } finally {
+      setProfileSaving(false);
     }
   }
 
@@ -671,6 +681,8 @@ export function useChatController(initialSession?: AuthSession | null) {
     profileDraft,
     profileImageError,
     profileImageLoading,
+    profileSaving,
+    profileSaveError,
     selectedMedia,
     selectedMemberIds,
     showBlockConfirm,

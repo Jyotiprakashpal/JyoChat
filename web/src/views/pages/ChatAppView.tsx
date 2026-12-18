@@ -60,6 +60,8 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
     profileDraft,
     profileImageError,
     profileImageLoading,
+    profileSaving,
+    profileSaveError,
     selectedMedia,
     selectedMemberIds,
     query,
@@ -801,9 +803,10 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
                 <Input icon={<span className="at-icon">@</span>} aria-label="Email address" value={profileDraft.email} disabled />
               </label>
             </div>
+            {profileSaveError && <p className="profile-save-error" role="alert">{profileSaveError}</p>}
             <div className="profile-modal-actions">
               <Button variant="secondary" onClick={closeEditProfile}>Cancel</Button>
-              <Button variant="primary" onClick={saveProfile} disabled={profileImageLoading}>Save changes</Button>
+              <Button variant="primary" onClick={saveProfile} disabled={profileImageLoading || profileSaving}>{profileSaving ? "Saving..." : "Save changes"}</Button>
             </div>
           </section>
         </div>

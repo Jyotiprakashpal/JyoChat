@@ -74,6 +74,7 @@ h2 { font-size: 20px; }
 .input-shell input::placeholder { color: var(--muted); }
 .password-toggle { width: 30px; height: 30px; display: grid; flex: 0 0 auto; place-items: center; color: #8b93a7; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
 .password-toggle:hover, .password-toggle:focus-visible { color: #4f46e5; background: #eef2ff; outline: 0; }
+.profile-save-error { margin: 12px 0 0; padding: 10px 12px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; font-size: 12px; }
 .auth-submit:disabled { opacity: .82; cursor: wait; }
 .button-spinner { width: 16px; height: 16px; display: inline-block; margin-right: 8px; border: 2px solid rgba(255,255,255,.42); border-top-color: #fff; border-radius: 50%; animation: auth-spin .7s linear infinite; vertical-align: -3px; }
 @keyframes auth-spin { to { transform: rotate(360deg); } }
