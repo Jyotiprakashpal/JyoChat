@@ -12,6 +12,7 @@ export interface Contact {
   presence: Presence;
   lastSeen?: string;
   avatarUrl?: string;
+  email?: string;
 }
 
 export interface Conversation {
@@ -98,7 +99,7 @@ export const conversations: Conversation[] = [
     id: "liam",
     contact: { id: "liam", name: "Liam Chen", initials: "LC", color: colors[1], presence: "away", lastSeen: "12m ago" },
     preview: "Photo",
-    time: "Yesterday",
+    time: "10:12",
     unread: 2,
   },
   {
@@ -154,6 +155,28 @@ export const initialMessages: Record<string, Message[]> = {
     },
     { id: "m6", sender: "other", text: "That sounds perfect. See you then!", time: "10:42" },
   ],
+  liam: [
+    { id: "liam-1", sender: "other", text: "Morning! Did you get a chance to look at the mobile layouts?", time: "9:02" },
+    { id: "liam-2", sender: "me", text: "Yep. The smaller layout feels much better now. I’d give the header a bit more breathing room.", time: "9:05", status: "read" },
+    { id: "liam-3", sender: "other", text: "Good call. I’ll check it on my phone before the review.", time: "9:07" },
+    { id: "liam-4", sender: "other", text: "Do you have ten minutes to go over the handoff?", time: "9:08" },
+    {
+      id: "liam-5", sender: "me", text: "I’m free at 10. Let’s start with the chat header and bottom tabs.", time: "9:10", status: "read",
+      replyTo: { messageId: "liam-4", author: "Liam Chen", preview: "Do you have ten minutes to go over the handoff?" },
+    },
+    { id: "liam-6", sender: "other", text: "10 works. I’ll bring the checklist.", time: "9:13", reactions: [{ symbol: "👍", count: 1 }] },
+    {
+      id: "liam-7", sender: "other", text: "Here’s the latest checklist.", time: "9:19",
+      attachment: { kind: "file", name: "Mobile handoff checklist.pdf", meta: "248 KB" },
+    },
+    { id: "liam-8", sender: "me", text: "Got it. Can we add keyboard navigation to the test list?", time: "9:24", status: "read" },
+    { id: "liam-9", sender: "other", text: "Added it, along with a check for longer contact names.", time: "9:27" },
+    { id: "liam-10", sender: "me", text: "Perfect. I’ll bring the dark theme screenshots too.", time: "9:30", status: "read" },
+    { id: "liam-11", sender: "other", text: "Thanks for the review! The header now fits on the smaller screen.", time: "10:08" },
+    { id: "liam-12", sender: "me", text: "Nice. Send me a screenshot when you have one.", time: "10:09", status: "read" },
+    { id: "liam-13", sender: "other", text: "Just took one on my phone. The spacing looks right now.", time: "10:11" },
+    { id: "liam-14", sender: "other", attachment: { kind: "image", name: "Photo", meta: "1 image" }, time: "10:12" },
+  ],
 };
 
 const demoContactNames = [
@@ -167,16 +190,18 @@ const demoContactNames = [
   "Meera Joshi", "Ben Carter", "Rosa Morales", "Minh Nguyen", "Sana Malik",
 ];
 const demoPresences: Presence[] = ["online", "offline", "away", "online", "offline"];
+const demoEmail = (name: string) => `${name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, ".")}@example.com`;
 
 export const contacts: Contact[] = [
-  ...conversations.map((item) => item.contact),
-  { id: "ava", name: "Ava Patel", initials: "AP", color: "rose", presence: "online" },
-  { id: "ethan", name: "Ethan Brooks", initials: "EB", color: "sky", presence: "offline", lastSeen: "3h ago" },
+  ...conversations.map(({ contact, group }) => group ? contact : { ...contact, email: demoEmail(contact.name) }),
+  { id: "ava", name: "Ava Patel", email: demoEmail("Ava Patel"), initials: "AP", color: "rose", presence: "online" },
+  { id: "ethan", name: "Ethan Brooks", email: demoEmail("Ethan Brooks"), initials: "EB", color: "sky", presence: "offline", lastSeen: "3h ago" },
   ...demoContactNames.map((name, index): Contact => {
     const presence = demoPresences[index % demoPresences.length];
     return {
       id: `demo-contact-${index + 1}`,
       name,
+      email: demoEmail(name),
       initials: name.split(" ").slice(0, 2).map((part) => part[0]).join(""),
       color: colors[index % colors.length],
       presence,
