@@ -3,6 +3,7 @@ import { io, type Socket } from "socket.io-client";
 import { API_BASE_URL } from "../config/endpoints";
 
 export type VoiceCallPhase = "idle" | "outgoing" | "incoming" | "connected";
+export type CallType = "voice" | "video";
 
 type CallPayload = {
   callId: string;
@@ -11,6 +12,7 @@ type CallPayload = {
   offer?: RTCSessionDescriptionInit;
   answer?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;
+  callType?: CallType;
 };
 
 export function useVoiceCall(token: string | undefined, currentUserId: string | undefined) {
@@ -18,14 +20,18 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const pendingOfferRef = useRef<CallPayload | null>(null);
-  const callRef = useRef<{ id: string; peerId: string; phase: VoiceCallPhase } | null>(null);
+  const callRef = useRef<{ id: string; peerId: string; phase: VoiceCallPhase; callType: CallType } | null>(null);
   const [phase, setPhase] = useState<VoiceCallPhase>("idle");
   const [peerId, setPeerId] = useState("");
   const [callId, setCallId] = useState("");
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState("");
+  const [callType, setCallType] = useState<CallType>("voice");
+  const [remoteVideoReady, setRemoteVideoReady] = useState(false);
 
   const clearCall = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -35,6 +41,8 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
       remoteAudioRef.current.srcObject = null;
       remoteAudioRef.current = null;
     }
+    if (localVideoRef.current) localVideoRef.current.srcObject = null;
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     peerRef.current?.close();
     peerRef.current = null;
     pendingCandidatesRef.current = [];
@@ -44,6 +52,8 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     setPeerId("");
     setCallId("");
     setMuted(false);
+    setCallType("voice");
+    setRemoteVideoReady(false);
   }, []);
 
   useEffect(() => {
@@ -51,8 +61,8 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     const socket = io(API_BASE_URL, { auth: { token }, transports: ["websocket", "polling"] });
     socketRef.current = socket;
 
-    const setCall = (id: string, otherId: string, nextPhase: VoiceCallPhase) => {
-      callRef.current = { id, peerId: otherId, phase: nextPhase };
+    const setCall = (id: string, otherId: string, nextPhase: VoiceCallPhase, type: CallType) => {
+      callRef.current = { id, peerId: otherId, phase: nextPhase, callType: type };
       setCallId(id);
       setPeerId(otherId);
       setPhase(nextPhase);
@@ -63,7 +73,8 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
         socket.emit("call:reject", { toUserId: payload.fromUserId, callId: payload.callId });
         return;
       }
-      setCall(payload.callId, payload.fromUserId, "incoming");
+      setCallType(payload.callType === "video" ? "video" : "voice");
+      setCall(payload.callId, payload.fromUserId, "incoming", payload.callType === "video" ? "video" : "voice");
     });
     socket.on("call:offer", (payload: CallPayload) => {
       pendingOfferRef.current = payload;
@@ -93,13 +104,24 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     };
   }, [clearCall, currentUserId, token]);
 
-  const createPeer = useCallback(async (otherUserId: string, id: string) => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  const createPeer = useCallback(async (otherUserId: string, id: string, type: CallType) => {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === "video" });
     streamRef.current = stream;
+    if (localVideoRef.current && type === "video") {
+      localVideoRef.current.srcObject = stream;
+      localVideoRef.current.muted = true;
+      void localVideoRef.current.play().catch(() => undefined);
+    }
     const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
     peerRef.current = peer;
     stream.getTracks().forEach((track) => peer.addTrack(track, stream));
     peer.ontrack = (event) => {
+      if (type === "video" && remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = event.streams[0];
+        setRemoteVideoReady(true);
+        void remoteVideoRef.current.play().catch(() => undefined);
+        return;
+      }
       const audio = remoteAudioRef.current || new Audio();
       audio.autoplay = true;
       audio.srcObject = event.streams[0];
@@ -119,20 +141,23 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     return peer;
   }, [clearCall]);
 
-  const startCall = useCallback(async (otherUserId: string) => {
+  const startCall = useCallback(async (otherUserId: string, type: CallType = "voice") => {
     if (!socketRef.current || callRef.current || !otherUserId) return;
     setError("");
     const id = crypto.randomUUID();
     try {
       setCallId(id); setPeerId(otherUserId); setPhase("outgoing");
-      callRef.current = { id, peerId: otherUserId, phase: "outgoing" };
-      socketRef.current.emit("call:invite", { toUserId: otherUserId, callId: id, callType: "voice" });
-      const peer = await createPeer(otherUserId, id);
+      callRef.current = { id, peerId: otherUserId, phase: "outgoing", callType: type };
+      setCallType(type);
+      socketRef.current.emit("call:invite", { toUserId: otherUserId, callId: id, callType: type });
+      const peer = await createPeer(otherUserId, id, type);
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
       socketRef.current.emit("call:offer", { toUserId: otherUserId, callId: id, offer });
     } catch (caught) {
-      setError(caught instanceof DOMException && caught.name === "NotAllowedError" ? "Microphone permission is required." : "Unable to start the voice call.");
+      setError(caught instanceof DOMException && caught.name === "NotAllowedError"
+        ? `${type === "video" ? "Camera and microphone" : "Microphone"} permission is required.`
+        : `Unable to start the ${type} call.`);
       socketRef.current.emit("call:end", { toUserId: otherUserId, callId: id });
       clearCall();
     }
@@ -143,7 +168,8 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     const offer = pendingOfferRef.current;
     if (!current || !offer?.offer || !socketRef.current) return;
     try {
-      const peer = await createPeer(current.peerId, current.id);
+      const type = current.callType === "video" ? "video" : "voice";
+      const peer = await createPeer(current.peerId, current.id, type);
       await peer.setRemoteDescription(offer.offer);
       for (const candidate of pendingCandidatesRef.current.splice(0)) await peer.addIceCandidate(candidate);
       const answer = await peer.createAnswer();
@@ -152,7 +178,7 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
       setPhase("connected");
       current.phase = "connected";
     } catch {
-      setError("Unable to accept the voice call.");
+      setError(`Unable to accept the ${callType} call.`);
       clearCall();
     }
   }, [clearCall, createPeer]);
@@ -175,5 +201,20 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     setMuted(next);
   }, [muted]);
 
-  return { phase, peerId, callId, muted, error, startCall, acceptCall, rejectCall, endCall, toggleMute };
+  return {
+    phase,
+    peerId,
+    callId,
+    callType,
+    remoteVideoReady,
+    muted,
+    error,
+    localVideoRef,
+    remoteVideoRef,
+    startCall,
+    acceptCall,
+    rejectCall,
+    endCall,
+    toggleMute,
+  };
 }

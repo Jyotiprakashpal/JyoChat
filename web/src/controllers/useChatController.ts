@@ -228,8 +228,21 @@ export function useChatController(initialSession?: AuthSession | null) {
         const remote = await conversationsApi.list(initialSession.token);
         if (cancelled) return;
         const next = remote.map(apiConversationToConversation).filter((item): item is Conversation => Boolean(item));
-        setConversationList(next);
-        setActiveConversationId((current) => current && next.some((item) => item.id === current) ? current : next[0]?.id || "");
+        // Do not let a slower initial refresh erase a conversation that the user
+        // opened from Contacts while the request was in flight. The server will
+        // include it after the first message is sent.
+        const selectedId = activeConversationIdRef.current;
+        setConversationList((current) => {
+          const selectedLocal = current.find((item) => item.id === selectedId);
+          if (selectedLocal && !next.some((item) => item.id === selectedId)) {
+            return [selectedLocal, ...next];
+          }
+          return next;
+        });
+        setActiveConversationId((current) => {
+          if (current && (next.some((item) => item.id === current) || current === selectedId)) return current;
+          return next[0]?.id || "";
+        });
         conversationLoadedRef.current = true;
       } catch {
         // Keep the last successful conversation state during temporary network failures.
@@ -239,8 +252,7 @@ export function useChatController(initialSession?: AuthSession | null) {
       }
     };
     void refreshConversations();
-    const timer = window.setInterval(refreshConversations, 4000);
-    return () => { cancelled = true; window.clearInterval(timer); };
+    return () => { cancelled = true; };
   }, [initialSession?.token, initialSession?.user.id]);
 
   useEffect(() => {
@@ -381,6 +393,10 @@ export function useChatController(initialSession?: AuthSession | null) {
   }, []);
 
   function selectConversation(id: string) {
+    // Keep the ref in sync immediately. This prevents an in-flight conversation
+    // refresh from replacing a chat that was just opened from Contacts before
+    // React has committed the state update.
+    activeConversationIdRef.current = id;
     setActiveConversationId(id);
     setActiveTab("chats");
     setMobileChatOpen(true);
@@ -488,6 +504,10 @@ export function useChatController(initialSession?: AuthSession | null) {
     }
     const text = (inputText ?? draft).trim();
     if (!text && !pendingAttachment) return;
+    if (initialSession?.token && !activeConversationId) {
+      notify("Open a registered contact before sending a message");
+      return;
+    }
     setDraft("");
     if (initialSession?.token && activeConversationId && text && !pendingAttachment) {
       if (sendingMessageRef.current) return;
@@ -594,17 +614,19 @@ export function useChatController(initialSession?: AuthSession | null) {
       notify(`${contact.name} is not available on JyoChat`);
       return;
     }
-    let conversationId = conversationList.find((conversation) => conversation.contact.id === id)?.id;
-    if (!conversationId && initialSession?.token && contact.registeredUserId) {
-      try {
-        const created = await conversationsApi.create(initialSession.token, contact.registeredUserId);
-        conversationId = created._id;
-        const nextConversation = apiConversationToConversation(created);
-        if (nextConversation) setConversationList((current) => [nextConversation, ...current.filter((item) => item.id !== nextConversation.id)]);
-      } catch {
-        notify("Unable to open this conversation");
-        return;
-      }
+    let conversationId = conversationList.find((conversation) => conversation.contact.registeredUserId === contact.registeredUserId)?.id;
+    if (!conversationId && initialSession?.user.id && contact.registeredUserId) {
+      // Conversation IDs are deterministic on the server, so open the chat
+      // immediately instead of waiting for a round trip to POST /conversations.
+      conversationId = [initialSession.user.id, contact.registeredUserId].sort().join(":");
+      const nextConversation: Conversation = {
+        id: conversationId,
+        contact,
+        preview: "Start a conversation",
+        time: "",
+        unread: 0,
+      };
+      setConversationList((current) => [nextConversation, ...current.filter((item) => item.id !== conversationId)]);
     }
     if (!conversationId) return;
     setQuery("");

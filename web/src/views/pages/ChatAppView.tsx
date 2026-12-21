@@ -225,7 +225,7 @@ export default function ChatAppView({ controller, session, onLogout }: { control
           )}
           <div className="header-actions">
             <Button icon={<Icon name="phone" />} label="Start voice call" disabled={!activePeerId || activeConversation.contact.isCurrentUser} onClick={() => { void voiceCall.startCall(activePeerId); }} />
-            <Button icon={<Icon name="video" />} label="Video calls are not enabled yet" disabled />
+            <Button icon={<Icon name="video" />} label="Start video call" disabled={!activePeerId || activeConversation.contact.isCurrentUser} onClick={() => { void voiceCall.startCall(activePeerId, "video"); }} />
             <Button
               className={conversationMenuOpen ? "is-active" : ""}
               icon={<Icon name="more" />}
@@ -873,14 +873,22 @@ export default function ChatAppView({ controller, session, onLogout }: { control
       )}
 
       {voiceCall.phase !== "idle" && callContact && (
-        <div className="call-overlay" role="dialog" aria-modal="true" aria-label="Voice call">
+        <div className={`call-overlay ${voiceCall.callType === "video" ? "video-call-overlay" : ""}`} role="dialog" aria-modal="true" aria-label={`${voiceCall.callType} call`}>
           <div className="call-card">
-            <span className="call-pulse"><Avatar contact={callContact} size="xl" /></span>
-            <small>JyoChat voice call</small>
+            {voiceCall.callType === "video" ? (
+              <div className="video-call-stage">
+                <video ref={voiceCall.remoteVideoRef} className="remote-call-video" autoPlay playsInline aria-label="Remote video" />
+                {!voiceCall.remoteVideoReady && <div className="video-call-placeholder"><Avatar contact={callContact} size="xl" /><strong>{callContact.name}</strong></div>}
+                <video ref={voiceCall.localVideoRef} className="local-call-video" autoPlay muted playsInline aria-label="Your video" />
+              </div>
+            ) : (
+              <span className="call-pulse"><Avatar contact={callContact} size="xl" /></span>
+            )}
+            <small>JyoChat {voiceCall.callType} call</small>
             <h2>{callContact.name}</h2>
-            <p>Calling…</p>
+            <p>{voiceCall.error || (voiceCall.phase === "incoming" ? "Incoming call" : voiceCall.phase === "connected" ? "Connected" : "Calling…")}</p>
             <div className="call-controls">
-              {voiceCall.phase === "incoming" && <Button variant="primary" className="call-control" icon={<Icon name="phone" />} label="Accept call" onClick={() => { void voiceCall.acceptCall(); }} />}
+              {voiceCall.phase === "incoming" && <Button variant="primary" className="call-control" icon={<Icon name={voiceCall.callType === "video" ? "video" : "phone"} />} label="Accept call" onClick={() => { void voiceCall.acceptCall(); }} />}
               {voiceCall.phase !== "incoming" && <Button className="call-control" icon={<Icon name="mic" />} label={voiceCall.muted ? "Unmute microphone" : "Mute microphone"} onClick={voiceCall.toggleMute} />}
               {voiceCall.phase === "incoming" && <Button className="call-control" icon={<Icon name="close" />} label="Reject call" onClick={voiceCall.rejectCall} />}
               <Button variant="danger" className="end-call" icon={<Icon name="phone" />} label="End call" onClick={voiceCall.phase === "incoming" ? voiceCall.rejectCall : voiceCall.endCall} />

@@ -47,13 +47,21 @@ export interface ApiMessage {
 
 async function request<T>(path: string, options: RequestInit): Promise<T> {
   let response: Response;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 10_000);
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
+      signal: controller.signal,
       headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("JyoChat took too long to respond. Please try again.");
+    }
     throw new Error("Unable to connect to JyoChat. Check your internet connection and try again.");
+  } finally {
+    window.clearTimeout(timeout);
   }
 
   const raw = await response.text();
@@ -89,7 +97,7 @@ export const contactsApi = {
 export const conversationsApi = {
   list: (token: string) => request<ApiConversation[]>("/api/conversations", { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
   create: (token: string, userId: string) => request<ApiConversation>("/api/conversations", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ userId }) }),
-  messages: (token: string, conversationId: string) => request<ApiMessage[]>(`/api/conversations/${conversationId}/messages`, { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
-  send: (token: string, conversationId: string, message: { text?: string; image?: string }) => request<ApiMessage>(`/api/conversations/${conversationId}/messages`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(message) }),
-  read: (token: string, conversationId: string) => request<{ ok: boolean }>(`/api/conversations/${conversationId}/read`, { method: "PATCH", headers: { Authorization: `Bearer ${token}` } }),
+  messages: (token: string, conversationId: string) => request<ApiMessage[]>(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
+  send: (token: string, conversationId: string, message: { text?: string; image?: string }) => request<ApiMessage>(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(message) }),
+  read: (token: string, conversationId: string) => request<{ ok: boolean }>(`/api/conversations/${encodeURIComponent(conversationId)}/read`, { method: "PATCH", headers: { Authorization: `Bearer ${token}` } }),
 };

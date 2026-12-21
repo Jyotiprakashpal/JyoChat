@@ -2,9 +2,37 @@ import pg from 'pg';
 import { env } from './env.js';
 
 const { Pool } = pg;
-export const pool = new Pool({ connectionString: env.postgresUrl, ssl: { rejectUnauthorized: false } });
+// Keep API requests from waiting forever when a hosted PostgreSQL connection
+// is asleep, dropped, or temporarily unavailable.
+export const pool = new Pool({
+  connectionString: env.postgresUrl,
+  ssl: { rejectUnauthorized: false },
+  max: 10,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 10_000,
+  query_timeout: 15_000,
+  statement_timeout: 15_000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
+});
 
-export const query = (text, params) => pool.query(text, params);
+pool.on('error', (error) => {
+  console.error('PostgreSQL pool error:', error.message);
+});
+
+const transientErrors = new Set(['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', '57P01', '57P02', '57P03']);
+const isTransientError = (error) => transientErrors.has(error?.code)
+  || /connection terminated|connection reset|socket|timeout/i.test(String(error?.message || ''));
+
+export async function query(text, params) {
+  try {
+    return await pool.query(text, params);
+  } catch (error) {
+    if (!isTransientError(error)) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return pool.query(text, params);
+  }
+}
 
 export async function connectDatabase() {
   await query(`

@@ -16,7 +16,7 @@ export default function AddContactDialog({ onClose, onSave, initialContact, onUp
   const id = useId();
   const [name, setName] = useState(initialContact?.name || "");
   const [email, setEmail] = useState(initialContact?.email || "");
-  const [error, setError] = useState<ReturnType<ChatController["saveContact"]>>(null);
+  const [error, setError] = useState<ReturnType<ChatController["saveContact"]> | ReturnType<NonNullable<ChatController["updateContact"]>>>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;

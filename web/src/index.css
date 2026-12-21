@@ -538,6 +538,16 @@ h2 { font-size: 20px; }
 .call-control:hover { background: rgba(255,255,255,.2); }
 .end-call { color: #fff; background: var(--danger); transform: rotate(135deg); }
 .end-call:hover { background: #dc2626; }
+.video-call-overlay { background: #080b14; }
+.video-call-overlay .call-card { width: min(920px, 100%); }
+.video-call-stage { width: min(860px, 92vw); aspect-ratio: 16 / 9; position: relative; overflow: hidden; margin: 0 auto 22px; border: 1px solid rgba(255,255,255,.14); border-radius: 24px; background: #111827; box-shadow: 0 28px 90px rgba(0,0,0,.42); }
+.remote-call-video { width: 100%; height: 100%; display: block; object-fit: cover; background: #111827; }
+.local-call-video { width: 180px; height: 112px; position: absolute; right: 18px; bottom: 18px; object-fit: cover; border: 2px solid rgba(255,255,255,.82); border-radius: 14px; background: #273044; box-shadow: 0 10px 30px rgba(0,0,0,.34); }
+.video-call-placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: #e5e7eb; pointer-events: none; }
+.video-call-placeholder:has(+ .local-call-video[src]) { display: none; }
+.video-call-overlay .call-controls { margin-top: 26px; }
+.video-call-overlay .call-card > small, .video-call-overlay .call-card > h2, .video-call-overlay .call-card > p { display: none; }
+@media (max-width: 640px) { .video-call-stage { width: 100vw; border-radius: 0; border-left: 0; border-right: 0; } .local-call-video { width: 128px; height: 80px; right: 12px; bottom: 12px; } }
 .empty-state { min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--ink-soft); padding: 24px; }
 .empty-state strong { color: var(--ink); margin: 12px 0 6px; }
 .empty-state p { font-size: 13px; max-width: 240px; line-height: 1.5; }
