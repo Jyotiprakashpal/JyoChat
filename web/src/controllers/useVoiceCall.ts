@@ -19,6 +19,9 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
   const socketRef = useRef<Socket | null>(null);
   const peerRef = useRef<RTCPeerConnection | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
+  const cameraVideoTrackRef = useRef<MediaStreamTrack | null>(null);
+  const videoSenderRef = useRef<RTCRtpSender | null>(null);
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -32,10 +35,18 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
   const [error, setError] = useState("");
   const [callType, setCallType] = useState<CallType>("voice");
   const [remoteVideoReady, setRemoteVideoReady] = useState(false);
+  const [screenSharing, setScreenSharing] = useState(false);
+  const screenShareSupported = typeof window !== "undefined"
+    && window.isSecureContext
+    && Boolean(navigator.mediaDevices?.getDisplayMedia);
 
   const clearCall = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    screenStreamRef.current?.getTracks().forEach((track) => track.stop());
+    screenStreamRef.current = null;
+    cameraVideoTrackRef.current = null;
+    videoSenderRef.current = null;
     if (remoteAudioRef.current) {
       remoteAudioRef.current.pause();
       remoteAudioRef.current.srcObject = null;
@@ -54,6 +65,7 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     setMuted(false);
     setCallType("voice");
     setRemoteVideoReady(false);
+    setScreenSharing(false);
   }, []);
 
   useEffect(() => {
@@ -107,6 +119,7 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
   const createPeer = useCallback(async (otherUserId: string, id: string, type: CallType) => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: type === "video" });
     streamRef.current = stream;
+    cameraVideoTrackRef.current = stream.getVideoTracks()[0] || null;
     if (localVideoRef.current && type === "video") {
       localVideoRef.current.srcObject = stream;
       localVideoRef.current.muted = true;
@@ -114,7 +127,10 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     }
     const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
     peerRef.current = peer;
-    stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+    stream.getTracks().forEach((track) => {
+      const sender = peer.addTrack(track, stream);
+      if (track.kind === "video") videoSenderRef.current = sender;
+    });
     peer.ontrack = (event) => {
       if (type === "video" && remoteVideoRef.current) {
         remoteVideoRef.current.srcObject = event.streams[0];
@@ -201,6 +217,49 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     setMuted(next);
   }, [muted]);
 
+  const stopScreenShare = useCallback(async () => {
+    const cameraTrack = cameraVideoTrackRef.current;
+    if (videoSenderRef.current && cameraTrack) await videoSenderRef.current.replaceTrack(cameraTrack);
+    const screenStream = screenStreamRef.current;
+    screenStreamRef.current = null;
+    screenStream?.getTracks().forEach((track) => { track.onended = null; track.stop(); });
+    if (localVideoRef.current && cameraTrack) {
+      localVideoRef.current.srcObject = new MediaStream([cameraTrack]);
+      void localVideoRef.current.play().catch(() => undefined);
+    }
+    setScreenSharing(false);
+  }, []);
+
+  const toggleScreenShare = useCallback(async () => {
+    if (callType !== "video" || phase !== "connected" || !videoSenderRef.current) return;
+    if (screenSharing) {
+      await stopScreenShare();
+      return;
+    }
+    if (!screenShareSupported) {
+      setError(window.isSecureContext ? "Screen sharing is not supported by this browser." : "Screen sharing requires HTTPS or localhost.");
+      return;
+    }
+    setError("");
+    try {
+      const screen = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const screenTrack = screen.getVideoTracks()[0];
+      if (!screenTrack) return;
+      await videoSenderRef.current.replaceTrack(screenTrack);
+      screenStreamRef.current = screen;
+      screenTrack.onended = () => { void stopScreenShare(); };
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = new MediaStream([screenTrack]);
+        localVideoRef.current.muted = true;
+        void localVideoRef.current.play().catch(() => undefined);
+      }
+      setScreenSharing(true);
+    } catch (caught) {
+      if (caught instanceof DOMException && caught.name === "NotAllowedError") setError("Screen sharing permission was cancelled.");
+      else setError("Unable to share your screen.");
+    }
+  }, [callType, phase, screenShareSupported, screenSharing, stopScreenShare]);
+
   return {
     phase,
     peerId,
@@ -216,5 +275,8 @@ export function useVoiceCall(token: string | undefined, currentUserId: string | 
     rejectCall,
     endCall,
     toggleMute,
+    screenSharing,
+    screenShareSupported,
+    toggleScreenShare,
   };
 }
