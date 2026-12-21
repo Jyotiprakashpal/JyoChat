@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type UIEvent } from "react";
 import type { ChatController } from "../../controllers/useChatController";
 import { Avatar, Brand, Button, EmptyState, Input, Toggle } from "../components/Primitives";
 import { ChatListItem, ForwardMessageDialog, MessageBubble, TabBar, TypingIndicator } from "../components/ChatComponents";
@@ -24,6 +24,7 @@ export default function ChatAppView({ controller, session, onLogout }: { control
   const videoStageRef = useRef<HTMLDivElement>(null);
   const videoDragRef = useRef<{ startX: number; startY: number; left: number; top: number } | null>(null);
   const [localVideoPosition, setLocalVideoPosition] = useState<{ left: number; top: number } | null>(null);
+  const olderLoadInFlightRef = useRef(false);
   const composerInputRef = useRef<HTMLInputElement>(null);
   const emojiPickerId = useId();
   const messageAreaRef = useRef<HTMLDivElement>(null);
@@ -37,6 +38,8 @@ export default function ChatAppView({ controller, session, onLogout }: { control
     chatSearch,
     chatSearchOpen,
     conversationLoading,
+    conversationLoadingMore,
+    conversationHasMore,
     currentUser,
     darkMode,
     draft,
@@ -57,6 +60,7 @@ export default function ChatAppView({ controller, session, onLogout }: { control
     groupStep,
     messages,
     messagesLoading,
+    messagesLoadingMore,
     mobileChatOpen,
     isMuted,
     isBlocked,
@@ -86,6 +90,8 @@ export default function ChatAppView({ controller, session, onLogout }: { control
     toast,
     unreadCount,
     selectConversation,
+    loadMoreConversations,
+    loadOlderMessages,
     createGroup,
     cancelMessageEdit,
     beginReply,
@@ -205,6 +211,24 @@ export default function ChatAppView({ controller, session, onLogout }: { control
     setConversationMoreOpen(false);
   }
 
+  function handleConversationListScroll(event: UIEvent<HTMLDivElement>) {
+    const element = event.currentTarget;
+    if (element.scrollHeight - element.scrollTop - element.clientHeight < 160) void loadMoreConversations();
+  }
+
+  async function handleMessageAreaScroll(event: UIEvent<HTMLDivElement>) {
+    const element = event.currentTarget;
+    if (element.scrollTop > 80 || olderLoadInFlightRef.current || messagesLoading || !messages.length) return;
+    olderLoadInFlightRef.current = true;
+    const previousHeight = element.scrollHeight;
+    try {
+      await loadOlderMessages();
+      requestAnimationFrame(() => { element.scrollTop += element.scrollHeight - previousHeight; });
+    } finally {
+      olderLoadInFlightRef.current = false;
+    }
+  }
+
   const detailsOpen = activeTab === "chats" && showDetails;
   const nightWorkspace = activeTab === "chats" && chatTheme === "midnight";
 
@@ -238,10 +262,11 @@ export default function ChatAppView({ controller, session, onLogout }: { control
           {customLists.map((list) => <Button key={list.id} className={chatFilter === list.id ? `is-selected custom-list-${list.color}` : ""} onClick={() => setChatFilter(list.id)}>{list.name}</Button>)}
           <Button className="add-favorite-button" icon={<Icon name="plus" />} label="Create a chat list" onClick={openListBuilder} />
         </div>
-        <div className="conversation-list">
+        <div className="conversation-list" onScroll={handleConversationListScroll}>
           {conversationLoading ? <div className="loading-state" role="status" aria-label="Loading conversations"><span className="loading-spinner" /><span>Loading conversations…</span></div> : filteredConversations.length ? filteredConversations.map((item) => (
             <ChatListItem key={item.id} item={item} active={activeConversationId === item.id} onClick={() => selectConversation(item.id)} />
           )) : <EmptyState title="No conversations found" body="Try a different name or message." />}
+          {!conversationLoading && conversationLoadingMore && <div className="pagination-loading" role="status">Loading more conversations…</div>}
         </div>
       </section>
 
@@ -334,7 +359,7 @@ export default function ChatAppView({ controller, session, onLogout }: { control
           </div>
         )}
 
-        <div className="message-area" ref={messageAreaRef}>
+        <div className="message-area" ref={messageAreaRef} onScroll={handleMessageAreaScroll}>
           <div className="date-separator"><span>Today</span></div>
           {messagesLoading ? <div className="loading-state chat-loading-state" role="status" aria-label="Loading messages"><span className="loading-spinner" /><span>Loading chat…</span></div> : messages.length ? messages.map((message) => (
             <MessageBubble key={message.id} message={message} canCompose={!isBlocked && !isRecording}
@@ -348,6 +373,7 @@ export default function ChatAppView({ controller, session, onLogout }: { control
           )) : (
             <EmptyState title="A fresh conversation" body={`Say hello to ${activeConversation.contact.name}.`} />
           )}
+          {!messagesLoading && messagesLoadingMore && <div className="pagination-loading chat-pagination-loading" role="status">Loading older messages…</div>}
           {activeConversation.id === "maya" && (
             <div className="typing-row">
               <Avatar contact={activeConversation.contact} size="sm" />

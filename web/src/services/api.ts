@@ -35,6 +35,12 @@ export interface ApiConversation {
   lastMessage?: ApiMessage | null;
 }
 
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
 export interface ApiMessage {
   _id: string;
   conversationKey: string;
@@ -97,9 +103,9 @@ export const contactsApi = {
 };
 
 export const conversationsApi = {
-  list: (token: string) => request<ApiConversation[]>("/api/conversations", { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
+  list: (token: string, cursor?: string | null) => request<CursorPage<ApiConversation>>(`/api/conversations?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
   create: (token: string, userId: string) => request<ApiConversation>("/api/conversations", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ userId }) }),
-  messages: (token: string, conversationId: string) => request<ApiMessage[]>(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
+  messages: (token: string, conversationId: string, cursor?: string | null) => request<CursorPage<ApiMessage>>(`/api/conversations/${encodeURIComponent(conversationId)}/messages?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
   send: (token: string, conversationId: string, message: { text?: string; image?: string }) => request<ApiMessage>(`/api/conversations/${encodeURIComponent(conversationId)}/messages`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(message) }),
   read: (token: string, conversationId: string) => request<{ ok: boolean }>(`/api/conversations/${encodeURIComponent(conversationId)}/read`, { method: "PATCH", headers: { Authorization: `Bearer ${token}` } }),
 };

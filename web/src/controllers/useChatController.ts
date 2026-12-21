@@ -46,7 +46,10 @@ export function useChatController(initialSession?: AuthSession | null) {
   const [activeConversationId, setActiveConversationId] = useState("");
   const [conversationList, setConversationList] = useState<Conversation[]>([]);
   const [conversationLoading, setConversationLoading] = useState(true);
+  const [conversationLoadingMore, setConversationLoadingMore] = useState(false);
+  const [conversationHasMore, setConversationHasMore] = useState(false);
   const conversationLoadedRef = useRef(false);
+  const conversationCursorRef = useRef<string | null>(null);
   // Contacts come from locally saved Gmail addresses and the sync API.
   const [contactList, setContactList] = useState<Contact[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>("chats");
@@ -68,7 +71,10 @@ export function useChatController(initialSession?: AuthSession | null) {
   const cancelRecordingRef = useRef(false);
   const [messages, setMessages] = useState<Record<string, Message[]>>({});
   const [messagesLoading, setMessagesLoading] = useState(false);
+  const [messagesLoadingMore, setMessagesLoadingMore] = useState(false);
   const messagesLoadedRef = useRef(false);
+  const messageCursorRef = useRef<Record<string, string | null>>({});
+  const messageHasMoreRef = useRef<Record<string, boolean>>({});
   const [darkMode, setDarkMode] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [showNewChat, setShowNewChat] = useState(false);
@@ -222,12 +228,16 @@ export function useChatController(initialSession?: AuthSession | null) {
     }
     let cancelled = false;
     conversationLoadedRef.current = false;
+    conversationCursorRef.current = null;
+    setConversationHasMore(false);
     const refreshConversations = async () => {
       if (!conversationLoadedRef.current) setConversationLoading(true);
       try {
         const remote = await conversationsApi.list(initialSession.token);
         if (cancelled) return;
-        const next = remote.map(apiConversationToConversation).filter((item): item is Conversation => Boolean(item));
+        const next = remote.items.map(apiConversationToConversation).filter((item): item is Conversation => Boolean(item));
+        conversationCursorRef.current = remote.nextCursor;
+        setConversationHasMore(remote.hasMore);
         // Do not let a slower initial refresh erase a conversation that the user
         // opened from Contacts while the request was in flight. The server will
         // include it after the first message is sent.
@@ -255,6 +265,20 @@ export function useChatController(initialSession?: AuthSession | null) {
     return () => { cancelled = true; };
   }, [initialSession?.token, initialSession?.user.id]);
 
+  async function loadMoreConversations() {
+    if (!initialSession?.token || !conversationHasMore || conversationLoadingMore || !conversationCursorRef.current) return;
+    setConversationLoadingMore(true);
+    try {
+      const remote = await conversationsApi.list(initialSession.token, conversationCursorRef.current);
+      const next = remote.items.map(apiConversationToConversation).filter((item): item is Conversation => Boolean(item));
+      conversationCursorRef.current = remote.nextCursor;
+      setConversationHasMore(remote.hasMore);
+      setConversationList((current) => [...current, ...next.filter((item) => !current.some(({ id }) => id === item.id))]);
+    } finally {
+      setConversationLoadingMore(false);
+    }
+  }
+
   useEffect(() => {
     if (!initialSession?.token || !activeConversationId) {
       setMessagesLoading(false);
@@ -262,12 +286,17 @@ export function useChatController(initialSession?: AuthSession | null) {
     }
     let cancelled = false;
     messagesLoadedRef.current = false;
+    messageCursorRef.current[activeConversationId] = null;
+    messageHasMoreRef.current[activeConversationId] = false;
+    setMessages((current) => ({ ...current, [activeConversationId]: [] }));
     const refreshMessages = async () => {
       if (!messagesLoadedRef.current) setMessagesLoading(true);
       try {
         const remote = await conversationsApi.messages(initialSession.token, activeConversationId);
         if (!cancelled) {
-          setMessages((current) => ({ ...current, [activeConversationId]: remote.map(apiMessageToMessage) }));
+          messageCursorRef.current[activeConversationId] = remote.nextCursor;
+          messageHasMoreRef.current[activeConversationId] = remote.hasMore;
+          setMessages((current) => ({ ...current, [activeConversationId]: remote.items.map(apiMessageToMessage) }));
           messagesLoadedRef.current = true;
         }
       } catch {
@@ -281,6 +310,25 @@ export function useChatController(initialSession?: AuthSession | null) {
     void conversationsApi.read(initialSession.token, activeConversationId);
     return () => { cancelled = true; };
   }, [initialSession?.token, initialSession?.user.id, activeConversationId]);
+
+  async function loadOlderMessages() {
+    if (!initialSession?.token || !activeConversationId || messagesLoadingMore || !messageHasMoreRef.current[activeConversationId]) return;
+    const cursor = messageCursorRef.current[activeConversationId];
+    if (!cursor) return;
+    setMessagesLoadingMore(true);
+    try {
+      const remote = await conversationsApi.messages(initialSession.token, activeConversationId, cursor);
+      messageCursorRef.current[activeConversationId] = remote.nextCursor;
+      messageHasMoreRef.current[activeConversationId] = remote.hasMore;
+      const older = remote.items.map(apiMessageToMessage);
+      setMessages((current) => ({
+        ...current,
+        [activeConversationId]: [...older, ...(current[activeConversationId] ?? [])].filter((message, index, all) => all.findIndex((item) => item.id === message.id) === index),
+      }));
+    } finally {
+      setMessagesLoadingMore(false);
+    }
+  }
 
   const activeConversation =
     conversationList.find((item) => item.id === activeConversationId) ?? conversationList[0] ?? {
@@ -316,7 +364,7 @@ export function useChatController(initialSession?: AuthSession | null) {
     socket.on("message:new", addIncomingMessage);
     socket.on("notification:new", () => {
       if (initialSession.token) void conversationsApi.list(initialSession.token).then((remote) => {
-        const next = remote.map(apiConversationToConversation).filter((item): item is Conversation => Boolean(item));
+        const next = remote.items.map(apiConversationToConversation).filter((item): item is Conversation => Boolean(item));
         setConversationList(next);
       }).catch(() => undefined);
     });
@@ -1031,8 +1079,13 @@ export function useChatController(initialSession?: AuthSession | null) {
     toast,
     unreadCount,
     conversationLoading,
+    conversationLoadingMore,
+    conversationHasMore,
     messagesLoading,
+    messagesLoadingMore,
     selectConversation,
+    loadMoreConversations,
+    loadOlderMessages,
     createGroup,
     cancelMessageEdit,
     beginReply,

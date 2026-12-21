@@ -78,19 +78,20 @@ export async function createConversation(req, res) {
 }
 
 export async function listConversations(req, res) {
-  const latest = await listLatestByConversations(req.user.id);
-  const result = await Promise.all(latest.map(async (last) => ({
+  const page = await listLatestByConversations(req.user.id, { cursor: req.query.cursor, limit: req.query.limit });
+  const result = await Promise.all(page.items.map(async (last) => ({
     _id: last.conversation_key,
     participants: (await participantsForKey(last.conversation_key)).map(toPublic),
     lastMessage: serializeMessage(last),
   })));
-  res.json(result);
+  res.json({ items: result, nextCursor: page.nextCursor, hasMore: page.hasMore });
 }
 
 export async function listMessages(req, res) {
   const key = await getAuthorizedKey(req, req.params.conversationId);
   if (!key) return res.status(403).json({ message: 'Conversation access denied' });
-  res.json((await listByConversation(key)).map(serializeMessage));
+  const page = await listByConversation(key, { cursor: req.query.cursor, limit: req.query.limit });
+  res.json({ items: page.items.map(serializeMessage), nextCursor: page.nextCursor, hasMore: page.hasMore });
 }
 
 export async function sendMessage(req, res) {
