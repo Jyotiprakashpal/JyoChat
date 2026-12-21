@@ -11,6 +11,7 @@ export const env = {
   postgresUrl: required('POSTGRES_URL'),
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '30d',
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   clientOrigins: (process.env.CLIENT_ORIGINS || '*').split(',').map((item) => item.trim()),
   maxImageBytes: Number(process.env.MAX_IMAGE_BYTES || 8 * 1024 * 1024),
 };

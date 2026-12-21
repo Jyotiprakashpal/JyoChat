@@ -1,14 +1,47 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AuthController } from "../../controllers/useAuthController";
 import { Brand, Button, Input } from "../components/Primitives";
 import Icon from "../components/Icon";
 
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (options: { client_id: string; callback: (response: { credential: string }) => void }) => void;
+          renderButton: (element: HTMLElement, options: { theme: string; size: string; width: number; text: string }) => void;
+        };
+      };
+    };
+  }
+}
+
 // MVC View: renders authentication state and delegates all behavior to its controller.
 export default function AuthPage({ controller }: { controller: AuthController }) {
-  const { error, fields, isSubmitting, mode, notice, changeMode, submit, updateField } = controller;
+  const { error, fields, isSubmitting, mode, notice, changeMode, googleSignIn, submit, updateField } = controller;
   const [showPassword, setShowPassword] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
   const isRegister = mode === "register";
   const isForgot = mode === "forgot";
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+
+  useEffect(() => {
+    if (isForgot || !googleClientId || !googleButtonRef.current) return;
+    const render = () => {
+      if (!window.google || !googleButtonRef.current) return;
+      googleButtonRef.current.replaceChildren();
+      window.google.accounts.id.initialize({ client_id: googleClientId, callback: (response) => { void googleSignIn(response.credential); } });
+      window.google.accounts.id.renderButton(googleButtonRef.current, { theme: "outline", size: "large", width: 360, text: "continue_with" });
+    };
+    if (window.google) render();
+    else {
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.onload = render;
+      document.head.appendChild(script);
+    }
+  }, [googleClientId, googleSignIn, isForgot]);
 
   return (
     <main className="auth-shell">
@@ -73,12 +106,7 @@ export default function AuthPage({ controller }: { controller: AuthController })
             </p>
           </div>
 
-          {!isForgot && (
-            <Button variant="secondary" className="google-button">
-              <span className="google-mark">G</span>
-              Continue with Google
-            </Button>
-          )}
+          {!isForgot && (googleClientId ? <div ref={googleButtonRef} className="google-button google-button-host" aria-label="Continue with Google" /> : <Button variant="secondary" className="google-button" disabled title="Google sign-in is not configured"><span className="google-mark">G</span>Continue with Google</Button>)}
 
           {!isForgot && <div className="auth-divider"><span>or continue with email</span></div>}
 

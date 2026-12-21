@@ -29,6 +29,16 @@ export function useAuthController() {
     setNotice("");
   }
 
+  function completeSignIn(next: AuthSession) {
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    setSession(next);
+    setIsSyncing(true);
+    setSyncProgress(32);
+    setSyncLabel("Securing your session");
+    window.setTimeout(() => { setSyncProgress(68); setSyncLabel("Loading your conversations"); }, 120);
+    window.setTimeout(() => { setSyncProgress(100); setSyncLabel("Ready"); setIsSyncing(false); }, 360);
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -51,15 +61,22 @@ export function useAuthController() {
         return;
       }
 
-      window.localStorage.setItem(SESSION_KEY, JSON.stringify(next));
-      setSession(next);
-      setIsSyncing(true);
-      setSyncProgress(32);
-      setSyncLabel("Securing your session");
-      window.setTimeout(() => { setSyncProgress(68); setSyncLabel("Loading your conversations"); }, 120);
-      window.setTimeout(() => { setSyncProgress(100); setSyncLabel("Ready"); setIsSyncing(false); }, 360);
+      completeSignIn(next);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to sign in.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function googleSignIn(credential: string) {
+    setError("");
+    setNotice("");
+    setIsSubmitting(true);
+    try {
+      completeSignIn(await authApi.google(credential));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to sign in with Google.");
     } finally {
       setIsSubmitting(false);
     }
@@ -86,6 +103,7 @@ export function useAuthController() {
     changeMode,
     logout,
     submit,
+    googleSignIn,
     updateField,
   };
 }

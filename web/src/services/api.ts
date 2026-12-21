@@ -83,6 +83,7 @@ export const authApi = {
   // Render may need time to wake the backend before the first authentication request.
   login: (email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.login, { method: "POST", body: JSON.stringify({ email, password }) }, 30_000),
   register: (name: string, email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.register, { method: "POST", body: JSON.stringify({ name, email, password }) }, 30_000),
+  google: (credential: string) => request<AuthSession>("/api/auth/google", { method: "POST", body: JSON.stringify({ credential }) }, 30_000),
 };
 
 export const profileApi = {

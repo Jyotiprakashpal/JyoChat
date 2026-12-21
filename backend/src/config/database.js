@@ -76,6 +76,7 @@ export async function connectDatabase() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT '';
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS google_sub TEXT UNIQUE;
     ALTER TABLE users DROP COLUMN IF EXISTS username;
     CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages (conversation_key, created_at DESC);
     CREATE INDEX IF NOT EXISTS contacts_owner_idx ON contacts (owner_id);
