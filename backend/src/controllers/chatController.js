@@ -104,8 +104,10 @@ export async function sendMessage(req, res) {
   const message = await createMessage({ conversationKey: key, senderId: req.user.id, recipientId, text, image, type: image ? 'image' : 'text' });
   const serialized = serializeMessage(message);
   res.status(201).json(serialized);
-  req.io.to(`conversation:${key}`).emit('message:new', serialized);
-  req.io.to(`user:${recipientId}`).emit('notification:new', { type: 'message', conversationId: key, message: serialized });
+  if (req.io) {
+    req.io.to(`conversation:${key}`).emit('message:new', serialized);
+    req.io.to(`user:${recipientId}`).emit('notification:new', { type: 'message', conversationId: key, message: serialized });
+  }
 }
 
 export async function markRead(req, res) {

@@ -29,6 +29,22 @@ export interface SyncedContact {
   lastSeen?: string;
 }
 
+export interface ApiConversation {
+  _id: string;
+  participants: AuthUser[];
+  lastMessage?: ApiMessage | null;
+}
+
+export interface ApiMessage {
+  _id: string;
+  conversationKey: string;
+  sender: AuthUser;
+  text?: string;
+  image?: string;
+  type?: string;
+  createdAt: string;
+}
+
 async function request<T>(path: string, options: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -68,4 +84,12 @@ export const contactsApi = {
   list: (token: string) => request<SyncedContact[]>(API_ENDPOINTS.contacts.list, { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
   sync: (token: string, contacts: Array<{ name: string; email: string }>) => request<SyncedContact[]>(API_ENDPOINTS.contacts.sync, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ contacts }) }),
   update: (token: string, contactId: string, contact: { name: string; email: string }) => request<SyncedContact>(API_ENDPOINTS.contacts.update(contactId), { method: "PATCH", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(contact) }),
+};
+
+export const conversationsApi = {
+  list: (token: string) => request<ApiConversation[]>("/api/conversations", { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
+  create: (token: string, userId: string) => request<ApiConversation>("/api/conversations", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ userId }) }),
+  messages: (token: string, conversationId: string) => request<ApiMessage[]>(`/api/conversations/${conversationId}/messages`, { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
+  send: (token: string, conversationId: string, message: { text?: string; image?: string }) => request<ApiMessage>(`/api/conversations/${conversationId}/messages`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(message) }),
+  read: (token: string, conversationId: string) => request<{ ok: boolean }>(`/api/conversations/${conversationId}/read`, { method: "PATCH", headers: { Authorization: `Bearer ${token}` } }),
 };

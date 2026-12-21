@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { contactsApi, profileApi, type AuthSession, type SyncedContact } from "../services/api";
+import { contactsApi, conversationsApi, profileApi, type ApiConversation, type ApiMessage, type AuthSession, type SyncedContact } from "../services/api";
+import { API_BASE_URL } from "../config/endpoints";
+import { io, type Socket } from "socket.io-client";
 import {
-  conversations,
-  initialMessages,
   messagePreview,
   type ChatFilter,
   type ChatTheme,
@@ -43,8 +43,10 @@ export function useChatController(initialSession?: AuthSession | null) {
     setProfileDraft(nextProfile);
   }, [initialUser?.id, initialUser?.name, initialUser?.email, initialUser?.avatar]);
 
-  const [activeConversationId, setActiveConversationId] = useState("maya");
-  const [conversationList, setConversationList] = useState<Conversation[]>(conversations);
+  const [activeConversationId, setActiveConversationId] = useState("");
+  const [conversationList, setConversationList] = useState<Conversation[]>([]);
+  const [conversationLoading, setConversationLoading] = useState(true);
+  const conversationLoadedRef = useRef(false);
   // Contacts come from locally saved Gmail addresses and the sync API.
   const [contactList, setContactList] = useState<Contact[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>("chats");
@@ -64,7 +66,9 @@ export function useChatController(initialSession?: AuthSession | null) {
   const recordingTimerRef = useRef<number | null>(null);
   const recordingSecondsRef = useRef(0);
   const cancelRecordingRef = useRef(false);
-  const [messages, setMessages] = useState(initialMessages);
+  const [messages, setMessages] = useState<Record<string, Message[]>>({});
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const messagesLoadedRef = useRef(false);
   const [darkMode, setDarkMode] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [showNewChat, setShowNewChat] = useState(false);
@@ -77,7 +81,7 @@ export function useChatController(initialSession?: AuthSession | null) {
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [chatThemes, setChatThemes] = useState<Partial<Record<string, ChatTheme>>>({});
   const [mutedConversationIds, setMutedConversationIds] = useState<Set<string>>(
-    () => new Set(conversations.filter((conversation) => conversation.muted).map((conversation) => conversation.id)),
+    () => new Set<string>(),
   );
   const [blockedConversationIds, setBlockedConversationIds] = useState<Set<string>>(() => new Set());
   const [customLists, setCustomLists] = useState<Array<{ id: `list-${string}`; name: string; color: string; memberIds: string[] }>>([]);
@@ -93,6 +97,9 @@ export function useChatController(initialSession?: AuthSession | null) {
   const [showBlockConfirm, setShowBlockConfirm] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState<number | null>(null);
+  const sendingMessageRef = useRef(false);
+  const socketRef = useRef<Socket | null>(null);
+  const activeConversationIdRef = useRef("");
 
   const savedContactsKey = initialSession?.user.id ? `jyochat.contacts.${initialSession.user.id}` : "jyochat.contacts.guest";
 
@@ -177,8 +184,150 @@ export function useChatController(initialSession?: AuthSession | null) {
     void syncSavedContacts(saved);
   }, [savedContactsKey, initialSession?.token]);
 
+  function apiMessageToMessage(message: ApiMessage): Message {
+    const sentByMe = message.sender.id === initialSession?.user.id;
+    return {
+      id: message._id,
+      sender: sentByMe ? "me" : "other",
+      text: message.text || undefined,
+      time: new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(message.createdAt)),
+      status: sentByMe ? "read" : undefined,
+      attachment: message.image ? { kind: "image", name: "Photo", meta: message.image } : undefined,
+    };
+  }
+
+  function apiConversationToConversation(item: ApiConversation): Conversation | null {
+    const other = item.participants.find((participant) => participant.id !== initialSession?.user.id);
+    if (!other) return null;
+    const last = item.lastMessage;
+    const contact: Contact = {
+      id: other.id,
+      registeredUserId: other.id,
+      name: other.name,
+      email: other.email,
+      initials: other.name.split(" ").slice(0, 2).map((word) => word[0]).join("").toUpperCase(),
+      color: "violet",
+      presence: other.isOnline ? "online" : "offline",
+      lastSeen: other.isOnline ? undefined : other.lastSeen ? new Date(other.lastSeen).toLocaleDateString() : undefined,
+      avatarUrl: other.avatar || "",
+      registered: true,
+    };
+    return { id: item._id, contact, preview: last ? messagePreview(apiMessageToMessage(last)) : "Start a conversation", time: last ? apiMessageToMessage(last).time : "", unread: 0 };
+  }
+
+  useEffect(() => {
+    if (!initialSession?.token) {
+      setConversationLoading(false);
+      return;
+    }
+    let cancelled = false;
+    conversationLoadedRef.current = false;
+    const refreshConversations = async () => {
+      if (!conversationLoadedRef.current) setConversationLoading(true);
+      try {
+        const remote = await conversationsApi.list(initialSession.token);
+        if (cancelled) return;
+        const next = remote.map(apiConversationToConversation).filter((item): item is Conversation => Boolean(item));
+        setConversationList(next);
+        setActiveConversationId((current) => current && next.some((item) => item.id === current) ? current : next[0]?.id || "");
+        conversationLoadedRef.current = true;
+      } catch {
+        // Keep the last successful conversation state during temporary network failures.
+      } finally {
+        conversationLoadedRef.current = true;
+        if (!cancelled) setConversationLoading(false);
+      }
+    };
+    void refreshConversations();
+    const timer = window.setInterval(refreshConversations, 4000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [initialSession?.token, initialSession?.user.id]);
+
+  useEffect(() => {
+    if (!initialSession?.token || !activeConversationId) {
+      setMessagesLoading(false);
+      return;
+    }
+    let cancelled = false;
+    messagesLoadedRef.current = false;
+    const refreshMessages = async () => {
+      if (!messagesLoadedRef.current) setMessagesLoading(true);
+      try {
+        const remote = await conversationsApi.messages(initialSession.token, activeConversationId);
+        if (!cancelled) {
+          setMessages((current) => ({ ...current, [activeConversationId]: remote.map(apiMessageToMessage) }));
+          messagesLoadedRef.current = true;
+        }
+      } catch {
+        // Keep the current thread visible when the server is temporarily unavailable.
+      } finally {
+        messagesLoadedRef.current = true;
+        if (!cancelled) setMessagesLoading(false);
+      }
+    };
+    void refreshMessages();
+    void conversationsApi.read(initialSession.token, activeConversationId);
+    return () => { cancelled = true; };
+  }, [initialSession?.token, initialSession?.user.id, activeConversationId]);
+
   const activeConversation =
-    conversationList.find((item) => item.id === activeConversationId) ?? conversationList[0];
+    conversationList.find((item) => item.id === activeConversationId) ?? conversationList[0] ?? {
+      id: "",
+      contact: { id: "", name: "JyoChat", initials: "J", color: "violet", presence: "offline" as const },
+      preview: "No conversations yet",
+      time: "",
+      unread: 0,
+    };
+  activeConversationIdRef.current = activeConversationId;
+
+  useEffect(() => {
+    if (!initialSession?.token) return;
+    const socket = io(API_BASE_URL, { auth: { token: initialSession.token }, transports: ["websocket", "polling"] });
+    socketRef.current = socket;
+
+    socket.on("connect", () => {
+      if (activeConversationIdRef.current) socket.emit("conversation:join", activeConversationIdRef.current);
+    });
+
+    const addIncomingMessage = (payload: ApiMessage) => {
+      const message = apiMessageToMessage(payload);
+      setMessages((current) => {
+        const thread = current[payload.conversationKey] ?? [];
+        if (thread.some((item) => item.id === message.id)) return current;
+        return { ...current, [payload.conversationKey]: [...thread, message] };
+      });
+      setConversationList((current) => current.map((conversation) => conversation.id === payload.conversationKey
+        ? { ...conversation, preview: messagePreview(message), time: message.time }
+        : conversation));
+    };
+
+    socket.on("message:new", addIncomingMessage);
+    socket.on("notification:new", () => {
+      if (initialSession.token) void conversationsApi.list(initialSession.token).then((remote) => {
+        const next = remote.map(apiConversationToConversation).filter((item): item is Conversation => Boolean(item));
+        setConversationList(next);
+      }).catch(() => undefined);
+    });
+    socket.on("presence:update", ({ userId, isOnline }: { userId: string; isOnline: boolean }) => {
+      setContactList((current) => current.map((contact) => contact.registeredUserId === userId ? { ...contact, presence: isOnline ? "online" : "offline" } : contact));
+      setConversationList((current) => current.map((conversation) => conversation.contact.registeredUserId === userId
+        ? { ...conversation, contact: { ...conversation.contact, presence: isOnline ? "online" : "offline" } }
+        : conversation));
+    });
+    socket.on("connect_error", () => notify("Real-time connection unavailable; retrying…"));
+
+    return () => {
+      socket.removeAllListeners();
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [initialSession?.token, initialSession?.user.id]);
+
+  useEffect(() => {
+    if (socketRef.current?.connected && activeConversationId) {
+      socketRef.current.emit("conversation:join", activeConversationId);
+    }
+  }, [activeConversationId]);
   const chatTheme = chatThemes[activeConversation.id] ?? "dune";
   const isMuted = mutedConversationIds.has(activeConversationId);
   const isBlocked = blockedConversationIds.has(activeConversationId);
@@ -308,7 +457,7 @@ export function useChatController(initialSession?: AuthSession | null) {
     }
   }
 
-  function sendMessage() {
+  async function sendMessage(inputText?: string) {
     if (isBlocked) {
       notify("Unblock this contact to send messages");
       return;
@@ -337,15 +486,45 @@ export function useChatController(initialSession?: AuthSession | null) {
       notify("Message updated");
       return;
     }
-    const text = draft.trim();
+    const text = (inputText ?? draft).trim();
     if (!text && !pendingAttachment) return;
+    setDraft("");
+    if (initialSession?.token && activeConversationId && text && !pendingAttachment) {
+      if (sendingMessageRef.current) return;
+      sendingMessageRef.current = true;
+      try {
+        let conversationId = activeConversationId;
+        if (!conversationId.includes(":") && activeConversation.contact.registeredUserId) {
+          const createdConversation = await conversationsApi.create(initialSession.token, activeConversation.contact.registeredUserId);
+          conversationId = createdConversation._id;
+          const nextConversation = apiConversationToConversation(createdConversation);
+          if (nextConversation) setConversationList((current) => [nextConversation, ...current.filter((item) => item.id !== nextConversation.id)]);
+          setActiveConversationId(conversationId);
+        }
+        const created = await conversationsApi.send(initialSession.token, conversationId, { text });
+        const message = apiMessageToMessage(created);
+        setMessages((current) => {
+          const thread = current[conversationId] ?? [];
+          return thread.some((item) => item.id === message.id) ? current : { ...current, [conversationId]: [...thread, message] };
+        });
+        setConversationList((current) => current.map((conversation) => conversation.id === conversationId
+          ? { ...conversation, preview: text, time: message.time }
+          : conversation));
+        setReplyTo(null);
+        setShowEmojiPicker(false);
+      } catch (error) {
+        notify(error instanceof Error ? error.message : "Message could not be sent");
+      } finally {
+        sendingMessageRef.current = false;
+      }
+      return;
+    }
     const message = makeOutgoingMessage({
       text: text || undefined,
       attachment: pendingAttachment ?? undefined,
       replyTo: replyTo ?? undefined,
     });
     appendOutgoingMessages([{ conversation: activeConversation, message }]);
-    setDraft("");
     setReplyTo(null);
     setPendingAttachment(null);
     setShowEmojiPicker(false);
@@ -404,7 +583,7 @@ export function useChatController(initialSession?: AuthSession | null) {
     return null;
   }
 
-  function startChat(id: string) {
+  async function startChat(id: string) {
     const contact = contactList.find((person) => person.id === id);
     if (!contact) return;
     if (contact.isCurrentUser || contact.email?.trim().toLowerCase() === initialSession?.user.email.trim().toLowerCase()) {
@@ -415,14 +594,22 @@ export function useChatController(initialSession?: AuthSession | null) {
       notify(`${contact.name} is not available on JyoChat`);
       return;
     }
-    setConversationList((current) => current.some((conversation) => conversation.id === id)
-      ? current
-      : [...current.filter((conversation) => conversation.pinned),
-          { id, contact, preview: "Start a conversation", time: "", unread: 0 },
-          ...current.filter((conversation) => !conversation.pinned)]);
+    let conversationId = conversationList.find((conversation) => conversation.contact.id === id)?.id;
+    if (!conversationId && initialSession?.token && contact.registeredUserId) {
+      try {
+        const created = await conversationsApi.create(initialSession.token, contact.registeredUserId);
+        conversationId = created._id;
+        const nextConversation = apiConversationToConversation(created);
+        if (nextConversation) setConversationList((current) => [nextConversation, ...current.filter((item) => item.id !== nextConversation.id)]);
+      } catch {
+        notify("Unable to open this conversation");
+        return;
+      }
+    }
+    if (!conversationId) return;
     setQuery("");
     setChatFilter("all");
-    selectConversation(id);
+    selectConversation(conversationId);
     setShowNewChat(false);
   }
 
@@ -821,6 +1008,8 @@ export function useChatController(initialSession?: AuthSession | null) {
     showEmojiPicker,
     toast,
     unreadCount,
+    conversationLoading,
+    messagesLoading,
     selectConversation,
     createGroup,
     cancelMessageEdit,

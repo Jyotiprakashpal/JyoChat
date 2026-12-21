@@ -20,7 +20,7 @@ export default function App() {
   return authController.isSyncing ? (
     <SyncingPage progress={authController.syncProgress} label={authController.syncLabel} />
   ) : authController.isAuthenticated ? (
-    <ChatAppView controller={chatController} onLogout={authController.logout} />
+    <ChatAppView controller={chatController} session={authController.session!} onLogout={authController.logout} />
   ) : (
     <AuthPage controller={authController} />
   );

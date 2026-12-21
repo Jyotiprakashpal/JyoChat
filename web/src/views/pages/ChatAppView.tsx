@@ -6,13 +6,15 @@ import Icon from "../components/Icon";
 import ComposerEmojiPicker from "../components/ComposerEmojiPicker";
 import AddContactDialog from "../components/AddContactDialog";
 import type { Contact } from "../../models/chat";
+import type { AuthSession } from "../../services/api";
+import { useVoiceCall } from "../../controllers/useVoiceCall";
 
 function contactStatus(contact: Contact, onlineLabel = "Online") {
   if (contact.presence === "online") return onlineLabel;
   return contact.lastSeen ? `Last seen ${contact.lastSeen}` : "Offline";
 }
 
-export default function ChatAppView({ controller, onLogout }: { controller: ChatController; onLogout: () => void }) {
+export default function ChatAppView({ controller, session, onLogout }: { controller: ChatController; session: AuthSession; onLogout: () => void }) {
   const [conversationMenuOpen, setConversationMenuOpen] = useState(false);
   const [conversationMoreOpen, setConversationMoreOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -31,7 +33,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
     chatTheme,
     chatSearch,
     chatSearchOpen,
-    callMode,
+    conversationLoading,
     currentUser,
     darkMode,
     draft,
@@ -51,6 +53,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
     groupName,
     groupStep,
     messages,
+    messagesLoading,
     mobileChatOpen,
     isMuted,
     isBlocked,
@@ -105,7 +108,6 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
     setChatFilter,
     setChatSearch,
     setChatSearchOpen,
-    setCallMode,
     setDraft,
     setQuery,
     setShowDetails,
@@ -136,6 +138,14 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
     insertEmoji,
     updateProfileDraft,
   } = controller;
+
+  const voiceCall = useVoiceCall(session.token, session.user.id);
+  const callContact = filteredContacts.find((contact) => contact.registeredUserId === voiceCall.peerId || contact.id === voiceCall.peerId)
+    || (activeConversation?.contact.registeredUserId === voiceCall.peerId || activeConversation?.contact.id === voiceCall.peerId ? activeConversation.contact : undefined)
+    || (voiceCall.peerId ? { id: voiceCall.peerId, name: "JyoChat user", initials: "J", color: "violet" as const, presence: "online" as const } : undefined);
+  const activePeerId = activeConversation?.contact.registeredUserId
+    || (activeConversation?.contact.registered ? activeConversation.contact.id : "")
+    || "";
 
   const lastMessage = messages.at(-1);
   const previousThread = useRef({ id: activeConversationId, count: messages.length });
@@ -187,7 +197,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
           <Button className="add-favorite-button" icon={<Icon name="plus" />} label="Create a chat list" onClick={openListBuilder} />
         </div>
         <div className="conversation-list">
-          {filteredConversations.length ? filteredConversations.map((item) => (
+          {conversationLoading ? <div className="loading-state" role="status" aria-label="Loading conversations"><span className="loading-spinner" /><span>Loading conversations…</span></div> : filteredConversations.length ? filteredConversations.map((item) => (
             <ChatListItem key={item.id} item={item} active={activeConversationId === item.id} onClick={() => selectConversation(item.id)} />
           )) : <EmptyState title="No conversations found" body="Try a different name or message." />}
         </div>
@@ -214,8 +224,8 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
             </div>
           )}
           <div className="header-actions">
-            <Button icon={<Icon name="phone" />} label="Start voice call" onClick={() => setCallMode("voice")} />
-            <Button icon={<Icon name="video" />} label="Start video call" onClick={() => setCallMode("video")} />
+            <Button icon={<Icon name="phone" />} label="Start voice call" disabled={!activePeerId || activeConversation.contact.isCurrentUser} onClick={() => { void voiceCall.startCall(activePeerId); }} />
+            <Button icon={<Icon name="video" />} label="Video calls are not enabled yet" disabled />
             <Button
               className={conversationMenuOpen ? "is-active" : ""}
               icon={<Icon name="more" />}
@@ -284,7 +294,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
 
         <div className="message-area" ref={messageAreaRef}>
           <div className="date-separator"><span>Today</span></div>
-          {messages.length ? messages.map((message) => (
+          {messagesLoading ? <div className="loading-state chat-loading-state" role="status" aria-label="Loading messages"><span className="loading-spinner" /><span>Loading chat…</span></div> : messages.length ? messages.map((message) => (
             <MessageBubble key={message.id} message={message} canCompose={!isBlocked && !isRecording}
               canReact={!isBlocked} onReact={(symbol) => controller.reactToMessage(message.id, symbol)}
               canJumpToQuote={!!message.replyTo && messages.some(({ id }) => id === message.replyTo?.messageId)}
@@ -370,7 +380,11 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) sendMessage();
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.stopPropagation();
+                void sendMessage(event.currentTarget.value);
+              }
               if (event.key === "Escape" && editingMessageId) cancelMessageEdit();
               else if (event.key === "Escape" && replyTo) cancelReply();
             }}
@@ -379,7 +393,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
           <Button variant="primary" className={`send-button ${editingMessageId || draft || pendingAttachment ? "has-draft" : ""} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500`}
             icon={<Icon name={editingMessageId ? "check" : "send"} />} label={editingMessageId ? "Save edit" : "Send message"}
             title={editingMessageId ? "Save edit" : "Send message"} disabled={!!editingMessageId && !draft.trim()}
-            onClick={() => { sendMessage(); if (editingMessageId) composerInputRef.current?.focus(); }}
+            onClick={() => { void sendMessage(); if (editingMessageId) composerInputRef.current?.focus(); }}
           />
           </>
           )
@@ -428,7 +442,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
                     <small className="wrap-anywhere">{contact.email || contactStatus(contact, "Available to chat")}</small>
                     <span className={`contact-presence ${isCurrentUser ? "contact-presence-current" : `contact-presence-${contact.registered !== false ? contact.presence : "offline"}`}`}><i />{isCurrentUser ? "You · Available on JyoChat" : contact.registered === false ? "Not available on JyoChat" : contactStatus(contact, "Available to chat")}</span>
                   </span>
-                  <span className="contact-chat-action"><Icon name={contact.registered === false && !isCurrentUser ? "plus" : "chat"} /><small>{isCurrentUser ? "You" : contact.registered === false ? "Invite" : "Message"}</small></span>
+                  <span className="contact-chat-action" role="button" tabIndex={0} onClick={(event) => { event.stopPropagation(); startChat(contact.id); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.stopPropagation(); startChat(contact.id); } }}><Icon name={contact.registered === false && !isCurrentUser ? "plus" : "chat"} /><small>{isCurrentUser ? "You" : contact.registered === false ? "Invite" : "Message"}</small></span>
                   <Button className="contact-edit-action" icon={<Icon name="compose" size="sm" />} label={`Edit ${contact.name}`} title={`Edit ${contact.name}`} aria-label={`Edit ${contact.name}`} onClick={(event) => { event.stopPropagation(); setEditingContact(contact); }} />
                     </>;
                   })()}
@@ -524,7 +538,30 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
             <Button variant="secondary" className="new-group" onClick={openCreateGroup}><span className="group-icon"><Icon name="contacts" /></span><span><strong>Create a group</strong><small>Bring people together</small></span><Icon name="arrow" /></Button>
             <small className="section-label">{query.trim() ? "Search results" : "All contacts"}</small>
             <div className="contact-list compact">
-              {filteredContacts.map((contact) => <Button key={contact.id} className="contact-row" onClick={() => startChat(contact.id)}><Avatar contact={contact} /><span className="min-w-0 wrap-anywhere"><strong>{contact.name}</strong><small>{contact.email || contactStatus(contact)}</small></span></Button>)}
+              {filteredContacts.map((contact) => {
+                const isCurrentUser = contact.isCurrentUser || Boolean(
+                  contact.email && currentUser.email &&
+                  contact.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase(),
+                );
+                const displayContact = isCurrentUser
+                  ? {
+                      ...contact,
+                      name: currentUser.name || contact.name,
+                      avatarUrl: contact.avatarUrl || currentUser.avatarUrl,
+                      initials: currentUser.initials || contact.initials,
+                    }
+                  : contact;
+
+                return (
+                  <Button key={contact.id} className="contact-row" onClick={() => startChat(contact.id)}>
+                    <Avatar contact={displayContact} />
+                    <span className="min-w-0 wrap-anywhere">
+                      <strong>{displayContact.name}{isCurrentUser ? " (You)" : ""}</strong>
+                      <small>{displayContact.email || contactStatus(displayContact)}</small>
+                    </span>
+                  </Button>
+                );
+              })}
               {!filteredContacts.length && <p className="text-sm text-[var(--ink-soft)]">No contacts match your search.</p>}
             </div>
           </section>
@@ -835,17 +872,18 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
         </div>
       )}
 
-      {callMode && (
-        <div className="call-overlay" role="dialog" aria-modal="true" aria-label={`${callMode} call`}>
+      {voiceCall.phase !== "idle" && callContact && (
+        <div className="call-overlay" role="dialog" aria-modal="true" aria-label="Voice call">
           <div className="call-card">
-            <span className="call-pulse"><Avatar contact={activeConversation.contact} size="xl" /></span>
-            <small>Jyochat {callMode} call</small>
-            <h2>{activeConversation.contact.name}</h2>
+            <span className="call-pulse"><Avatar contact={callContact} size="xl" /></span>
+            <small>JyoChat voice call</small>
+            <h2>{callContact.name}</h2>
             <p>Calling…</p>
             <div className="call-controls">
-              <Button className="call-control" icon={<Icon name="mic" />} label="Mute microphone" />
-              {callMode === "video" && <Button className="call-control" icon={<Icon name="video" />} label="Turn off camera" />}
-              <Button variant="danger" className="end-call" icon={<Icon name="phone" />} label="End call" onClick={() => setCallMode(null)} />
+              {voiceCall.phase === "incoming" && <Button variant="primary" className="call-control" icon={<Icon name="phone" />} label="Accept call" onClick={() => { void voiceCall.acceptCall(); }} />}
+              {voiceCall.phase !== "incoming" && <Button className="call-control" icon={<Icon name="mic" />} label={voiceCall.muted ? "Unmute microphone" : "Mute microphone"} onClick={voiceCall.toggleMute} />}
+              {voiceCall.phase === "incoming" && <Button className="call-control" icon={<Icon name="close" />} label="Reject call" onClick={voiceCall.rejectCall} />}
+              <Button variant="danger" className="end-call" icon={<Icon name="phone" />} label="End call" onClick={voiceCall.phase === "incoming" ? voiceCall.rejectCall : voiceCall.endCall} />
             </div>
           </div>
         </div>
