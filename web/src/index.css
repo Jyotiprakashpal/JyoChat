@@ -543,7 +543,7 @@ h2 { font-size: 20px; }
 .video-call-overlay { background: #080b14; }
 .video-call-overlay .call-card { width: min(920px, 100%); }
 .video-call-stage { width: min(860px, 92vw); aspect-ratio: 16 / 9; position: relative; overflow: hidden; margin: 0 auto 22px; border: 1px solid rgba(255,255,255,.14); border-radius: 24px; background: #111827; box-shadow: 0 28px 90px rgba(0,0,0,.42); }
-.remote-call-video { width: 100%; height: 100%; display: block; object-fit: cover; background: #111827; }
+.remote-call-video { width: 100%; height: 100%; display: block; object-fit: contain; object-position: center; background: #111827; }
 .local-call-video { width: 180px; height: 112px; position: absolute; right: 18px; bottom: 18px; object-fit: cover; border: 2px solid rgba(255,255,255,.82); border-radius: 14px; background: #273044; box-shadow: 0 10px 30px rgba(0,0,0,.34); cursor: grab; touch-action: none; user-select: none; }
 .local-call-video:active { cursor: grabbing; }
 .video-call-placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: #e5e7eb; pointer-events: none; }
@@ -554,7 +554,7 @@ h2 { font-size: 20px; }
 @media (max-width: 900px), (pointer: coarse) {
   .video-call-overlay { display: flex; flex-direction: column; align-items: stretch; justify-content: stretch; padding: 0; overflow: hidden; }
   .video-call-overlay .call-card { width: 100%; max-width: none; height: 100%; display: flex; flex-direction: column; }
-  .video-call-stage { width: 100%; max-width: 100%; height: auto; min-height: 0; flex: 1 1 auto; aspect-ratio: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .video-call-stage { width: 100%; max-width: 100%; height: auto; min-height: 0; flex: 1 1 auto; aspect-ratio: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: #080b14; }
   .video-call-overlay .call-controls { flex: 0 0 auto; margin: 14px 0 max(16px, env(safe-area-inset-bottom)); gap: 14px; }
   .video-call-overlay .call-controls .button { width: 54px; height: 54px; }
   .local-call-video { width: min(32vw, 150px); height: min(46vw, 210px); right: 14px; bottom: 14px; border-radius: 12px; }
