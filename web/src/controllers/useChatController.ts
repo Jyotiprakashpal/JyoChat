@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { profileApi, type AuthSession } from "../services/api";
+import { contactsApi, profileApi, type AuthSession, type SyncedContact } from "../services/api";
 import {
-  contacts,
   conversations,
   initialMessages,
   messagePreview,
@@ -46,7 +45,8 @@ export function useChatController(initialSession?: AuthSession | null) {
 
   const [activeConversationId, setActiveConversationId] = useState("maya");
   const [conversationList, setConversationList] = useState<Conversation[]>(conversations);
-  const [contactList, setContactList] = useState<Contact[]>(contacts);
+  // Contacts come from locally saved Gmail addresses and the sync API.
+  const [contactList, setContactList] = useState<Contact[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>("chats");
   const [query, setQuery] = useState("");
   const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
@@ -93,6 +93,89 @@ export function useChatController(initialSession?: AuthSession | null) {
   const [showBlockConfirm, setShowBlockConfirm] = useState(false);
   const [showMedia, setShowMedia] = useState(false);
   const [selectedMedia, setSelectedMedia] = useState<number | null>(null);
+
+  const savedContactsKey = initialSession?.user.id ? `jyochat.contacts.${initialSession.user.id}` : "jyochat.contacts.guest";
+
+  function readSavedContacts() {
+    try {
+      const saved = window.localStorage.getItem(savedContactsKey);
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed as Contact[] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function persistSavedContacts(saved: Contact[]) {
+    window.localStorage.setItem(savedContactsKey, JSON.stringify(saved));
+  }
+
+  function applyRegisteredContact(contact: Contact, user?: SyncedContact): Contact {
+    if (!user || user.registered === false) return { ...contact, registered: false, registeredUserId: undefined, isCurrentUser: false, presence: "offline", avatarUrl: "" };
+    const registeredUserId = user.registeredUserId || user.id;
+    const isCurrentUser = Boolean(
+      user.isCurrentUser ||
+      registeredUserId === initialSession?.user.id ||
+      user.email?.trim().toLowerCase() === initialSession?.user.email?.trim().toLowerCase(),
+    );
+    return {
+      ...contact,
+      id: registeredUserId,
+      contactId: user.contactId || contact.contactId,
+      registered: true,
+      registeredUserId,
+      isCurrentUser,
+      avatarUrl: user.avatar || (isCurrentUser ? profile.avatarUrl : contact.avatarUrl),
+      presence: isCurrentUser || user.isOnline ? "online" : "offline",
+      lastSeen: user.isOnline ? undefined : user.lastSeen ? new Date(user.lastSeen).toLocaleDateString() : undefined,
+    };
+  }
+
+  async function syncSavedContacts(saved = readSavedContacts()) {
+    if (!initialSession?.token) return;
+    try {
+      const syncedRows = saved.length
+        ? await contactsApi.sync(initialSession.token, saved.map((contact) => ({ name: contact.name, email: contact.email || "" })))
+        : await contactsApi.list(initialSession.token);
+      const byEmail = new Map(syncedRows.map((row) => [row.email.toLowerCase(), row]));
+      const synced = saved.map((contact) => {
+        const email = (contact.email || "").trim().toLowerCase();
+        const currentUserEmail = initialSession.user.email.trim().toLowerCase();
+        const matchedUser = byEmail.get(email) || (email === currentUserEmail
+          ? {
+              id: initialSession.user.id,
+              name: initialSession.user.name,
+              email: initialSession.user.email,
+              registered: true,
+              registeredUserId: initialSession.user.id,
+              isCurrentUser: true,
+              avatar: initialSession.user.avatar,
+              isOnline: initialSession.user.isOnline,
+              lastSeen: initialSession.user.lastSeen,
+            }
+          : undefined);
+        return applyRegisteredContact({
+          ...contact,
+          initials: contact.name.split(" ").slice(0, 2).map((word) => word[0]).join("").toUpperCase(),
+          color: contact.color || "violet",
+          presence: contact.presence || "offline",
+        }, matchedUser);
+      });
+      persistSavedContacts(synced);
+      setContactList(synced);
+    } catch {
+      // Keep locally saved contacts visible when the API is temporarily unavailable.
+    }
+  }
+
+  useEffect(() => {
+    const saved = readSavedContacts();
+    setContactList((current) => [
+      ...current.filter((contact) => !saved.some((savedContact) => savedContact.email?.toLowerCase() === contact.email?.toLowerCase())),
+      ...saved,
+    ]);
+    void syncSavedContacts(saved);
+  }, [savedContactsKey, initialSession?.token]);
 
   const activeConversation =
     conversationList.find((item) => item.id === activeConversationId) ?? conversationList[0];
@@ -285,16 +368,53 @@ export function useChatController(initialSession?: AuthSession | null) {
       initials: name.split(" ").slice(0, 2).map((word) => [...word][0]).join("").toUpperCase(),
       color: "violet",
       presence: "offline",
+      registered: false,
     };
-    setContactList((current) => [contact, ...current]);
+    const saved = [contact, ...readSavedContacts().filter((item) => item.email?.toLowerCase() !== email)];
+    persistSavedContacts(saved);
+    setContactList((current) => [contact, ...current.filter((item) => item.email?.toLowerCase() !== email)]);
     setQuery("");
-    notify(`${name} added to contacts`);
+    notify(`${name} saved. Checking JyoChat...`);
+    void syncSavedContacts(saved);
+    return null;
+  }
+
+  function updateContact(contactId: string, displayName: string, emailAddress: string) {
+    const name = displayName.trim().replace(/\s+/g, " ");
+    const email = emailAddress.trim().toLowerCase();
+    if (!name) return { field: "name", message: "Enter a contact name." } as const;
+    if (email.length > 254 || !/^\S+@\S+\.\S+$/.test(email)) return { field: "email", message: "Enter a valid email address." } as const;
+    if (contactList.some((person) => person.id !== contactId && person.email?.toLowerCase() === email)) {
+      return { field: "email", message: "A contact with this email address already exists." } as const;
+    }
+    const current = contactList.find((person) => person.id === contactId);
+    if (!current) return { field: "email", message: "Contact not found." } as const;
+    const next = { ...current, name, email, initials: name.split(" ").slice(0, 2).map((word) => [...word][0]).join("").toUpperCase() };
+    const saved = readSavedContacts().map((person) => person.id === contactId ? next : person);
+    persistSavedContacts(saved);
+    setContactList((currentList) => currentList.map((person) => person.id === contactId ? next : person));
+    notify(`${name} updated.`);
+    if (initialSession?.token && current.contactId) {
+      void contactsApi.update(initialSession.token, current.contactId, { name, email })
+        .then(() => syncSavedContacts(saved))
+        .catch(() => notify("Contact updated locally; server sync failed."));
+    } else {
+      void syncSavedContacts(saved);
+    }
     return null;
   }
 
   function startChat(id: string) {
     const contact = contactList.find((person) => person.id === id);
     if (!contact) return;
+    if (contact.isCurrentUser || contact.email?.trim().toLowerCase() === initialSession?.user.email.trim().toLowerCase()) {
+      notify("This is your JyoChat account");
+      return;
+    }
+    if (contact.registered === false) {
+      notify(`${contact.name} is not available on JyoChat`);
+      return;
+    }
     setConversationList((current) => current.some((conversation) => conversation.id === id)
       ? current
       : [...current.filter((conversation) => conversation.pinned),
@@ -629,6 +749,7 @@ export function useChatController(initialSession?: AuthSession | null) {
   const currentUser = {
     id: "me",
     name: profile.name,
+    email: profile.email,
     initials: profile.name
       .split(" ")
       .map((part) => part[0])
@@ -676,6 +797,7 @@ export function useChatController(initialSession?: AuthSession | null) {
     onlineContactCount,
     contactCount: contactList.length,
     saveContact,
+    updateContact,
     pendingAttachment,
     profile,
     profileDraft,

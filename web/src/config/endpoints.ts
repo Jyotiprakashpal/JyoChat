@@ -9,5 +9,10 @@ export const API_ENDPOINTS = {
     login: "/api/auth/login",
     register: "/api/auth/register",
   },
+  contacts: {
+    list: "/api/contacts",
+    sync: "/api/contacts/sync",
+    update: (contactId: string) => `/api/contacts/${contactId}`,
+  },
   profile: "/api/profile",
 } as const;

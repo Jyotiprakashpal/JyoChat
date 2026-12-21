@@ -7,12 +7,26 @@ export interface AuthUser {
   email: string;
   avatar?: string;
   status?: string;
+  isOnline?: boolean;
   lastSeen?: string;
 }
 
 export interface AuthSession {
   token: string;
   user: AuthUser;
+}
+
+export interface SyncedContact {
+  id: string;
+  name: string;
+  email: string;
+  registered: boolean;
+  registeredUserId?: string;
+  contactId?: string;
+  isCurrentUser?: boolean;
+  avatar?: string;
+  isOnline?: boolean;
+  lastSeen?: string;
 }
 
 async function request<T>(path: string, options: RequestInit): Promise<T> {
@@ -48,4 +62,10 @@ export const authApi = {
 
 export const profileApi = {
   update: (token: string, profile: { name?: string; avatar?: string }) => request<AuthUser>(API_ENDPOINTS.profile, { method: "PATCH", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(profile) }),
+};
+
+export const contactsApi = {
+  list: (token: string) => request<SyncedContact[]>(API_ENDPOINTS.contacts.list, { method: "GET", headers: { Authorization: `Bearer ${token}` } }),
+  sync: (token: string, contacts: Array<{ name: string; email: string }>) => request<SyncedContact[]>(API_ENDPOINTS.contacts.sync, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({ contacts }) }),
+  update: (token: string, contactId: string, contact: { name: string; email: string }) => request<SyncedContact>(API_ENDPOINTS.contacts.update(contactId), { method: "PATCH", headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(contact) }),
 };

@@ -13,6 +13,10 @@ export interface Contact {
   lastSeen?: string;
   avatarUrl?: string;
   email?: string;
+  registered?: boolean;
+    registeredUserId?: string;
+    isCurrentUser?: boolean;
+    contactId?: string;
 }
 
 export interface Conversation {

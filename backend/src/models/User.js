@@ -25,6 +25,13 @@ export async function findByEmail(email) {
   return rows[0] || null;
 }
 
+export async function findByEmails(emails) {
+  const normalized = [...new Set(emails.map((email) => email.trim().toLowerCase()).filter(Boolean))];
+  if (!normalized.length) return [];
+  const { rows } = await query('SELECT * FROM users WHERE LOWER(email) = ANY($1::text[])', [normalized]);
+  return rows;
+}
+
 export async function existsByEmail(email) {
   const { rowCount } = await query('SELECT 1 FROM users WHERE email = $1', [email]);
   return rowCount > 0;

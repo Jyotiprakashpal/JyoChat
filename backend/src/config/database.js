@@ -31,6 +31,15 @@ export async function connectDatabase() {
       read_by TEXT[] NOT NULL DEFAULT '{}',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS contacts (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name VARCHAR(80) NOT NULL,
+      email VARCHAR(320) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (owner_id, email)
+    );
     CREATE TABLE IF NOT EXISTS app_versions (
       id TEXT PRIMARY KEY,
       platform VARCHAR(40) NOT NULL,
@@ -41,6 +50,7 @@ export async function connectDatabase() {
     ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT NOT NULL DEFAULT '';
     ALTER TABLE users DROP COLUMN IF EXISTS username;
     CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages (conversation_key, created_at DESC);
+    CREATE INDEX IF NOT EXISTS contacts_owner_idx ON contacts (owner_id);
   `);
   console.log('PostgreSQL connected');
 }

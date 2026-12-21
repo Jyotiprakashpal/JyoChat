@@ -15,8 +15,10 @@ function contactStatus(contact: Contact, onlineLabel = "Online") {
 export default function ChatAppView({ controller, onLogout }: { controller: ChatController; onLogout: () => void }) {
   const [conversationMenuOpen, setConversationMenuOpen] = useState(false);
   const [conversationMoreOpen, setConversationMoreOpen] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [disappearingMessages, setDisappearingMessages] = useState(false);
   const [showAddContact, setShowAddContact] = useState(false);
+  const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const composerInputRef = useRef<HTMLInputElement>(null);
   const emojiPickerId = useId();
   const messageAreaRef = useRef<HTMLDivElement>(null);
@@ -416,15 +418,21 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
 
             {filteredContacts.length ? <div className="contacts-grid">
               {filteredContacts.map((contact) => (
-                <Button key={contact.id} className="premium-contact-card" onClick={() => startChat(contact.id)}>
-                  <Avatar contact={contact} size="lg" />
+                <div key={contact.id} className="premium-contact-card" role="button" tabIndex={0} onClick={() => startChat(contact.id)} onDoubleClick={() => setEditingContact(contact)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") startChat(contact.id); }}>
+                  {(() => {
+                    const isCurrentUser = contact.isCurrentUser || Boolean(contact.email && currentUser.email && contact.email.trim().toLowerCase() === currentUser.email.trim().toLowerCase());
+                    return <>
+                  <Avatar contact={isCurrentUser && !contact.avatarUrl ? { ...contact, avatarUrl: currentUser.avatarUrl } : contact} size="lg" />
                   <span className="contact-card-copy">
-                    <strong>{contact.name}</strong>
+                    <strong>{contact.name}{isCurrentUser ? " (You)" : ""}</strong>
                     <small className="wrap-anywhere">{contact.email || contactStatus(contact, "Available to chat")}</small>
-                    <span className={`contact-presence contact-presence-${contact.presence}`}><i />{contact.presence}</span>
+                    <span className={`contact-presence ${isCurrentUser ? "contact-presence-current" : `contact-presence-${contact.registered !== false ? contact.presence : "offline"}`}`}><i />{isCurrentUser ? "You · Available on JyoChat" : contact.registered === false ? "Not available on JyoChat" : contactStatus(contact, "Available to chat")}</span>
                   </span>
-                  <span className="contact-chat-action"><Icon name="chat" /><small>Message</small></span>
-                </Button>
+                  <span className="contact-chat-action"><Icon name={contact.registered === false && !isCurrentUser ? "plus" : "chat"} /><small>{isCurrentUser ? "You" : contact.registered === false ? "Invite" : "Message"}</small></span>
+                  <Button className="contact-edit-action" icon={<Icon name="compose" size="sm" />} label={`Edit ${contact.name}`} title={`Edit ${contact.name}`} aria-label={`Edit ${contact.name}`} onClick={(event) => { event.stopPropagation(); setEditingContact(contact); }} />
+                    </>;
+                  })()}
+                </div>
               ))}
             </div> : <EmptyState title="No contacts found" body="Try a different name or email address." />}
           </div>
@@ -486,7 +494,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
 
             <div className="settings-logout-panel">
               <span><Icon name="logout" /><span><strong>Ready to leave?</strong><small>You can sign back in anytime.</small></span></span>
-              <Button variant="danger" icon={<Icon name="logout" />} onClick={onLogout}>Log out</Button>
+              <Button variant="danger" icon={<Icon name="logout" />} onClick={() => setShowLogoutConfirm(true)}>Log out</Button>
             </div>
           </div>
         </section>
@@ -506,6 +514,7 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
       )}
 
       {showAddContact && <AddContactDialog onClose={() => setShowAddContact(false)} onSave={controller.saveContact} />}
+      {editingContact && <AddContactDialog initialContact={editingContact} onClose={() => setEditingContact(null)} onSave={controller.saveContact} onUpdate={controller.updateContact} />}
 
       {showNewChat && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowNewChat(false)}>
@@ -735,6 +744,20 @@ export default function ChatAppView({ controller, onLogout }: { controller: Chat
             <div className="confirm-actions">
               <Button variant="secondary" onClick={() => setShowBlockConfirm(false)}>Cancel</Button>
               <Button variant={isBlocked ? "primary" : "danger"} onClick={confirmBlock}>{isBlocked ? "Unblock" : "Block contact"}</Button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {showLogoutConfirm && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowLogoutConfirm(false)}>
+          <section className="confirm-card" role="dialog" aria-modal="true" aria-label="Confirm logout" onMouseDown={(event) => event.stopPropagation()}>
+            <span className="confirm-icon"><Icon name="logout" size="lg" /></span>
+            <h2>Log out of JyoChat?</h2>
+            <p>You will be signed out from this device. You can sign in again anytime.</p>
+            <div className="confirm-actions">
+              <Button variant="secondary" onClick={() => setShowLogoutConfirm(false)}>Cancel</Button>
+              <Button variant="danger" onClick={() => { setShowLogoutConfirm(false); onLogout(); }}>OK</Button>
             </div>
           </section>
         </div>

@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { listContacts as getContacts, updateContact as updateSavedContact, upsertContacts } from '../models/Contact.js';
 import { createMessage, findLatest, listByConversation, listLatestByConversations, markRead as markMessagesRead } from '../models/Message.js';
 import { findById, listOtherUsers, toPublic, updateProfile as updateUserProfile } from '../models/User.js';
 import { conversationKey, serializeMessage } from '../utils/auth.js';
@@ -15,6 +16,47 @@ async function getAuthorizedKey(req, conversationId) {
 
 export async function listUsers(req, res) {
   res.json((await listOtherUsers(req.user.id)).map(toPublic));
+}
+
+export async function syncContacts(req, res) {
+  const contacts = Array.isArray(req.body.contacts) ? req.body.contacts : [];
+  if (contacts.length > 500) return res.status(400).json({ message: 'You can sync up to 500 contacts at a time' });
+  res.json((await upsertContacts(req.user.id, contacts)).map((contact) => serializeContact(contact, req.user.id)));
+}
+
+function serializeContact(contact, ownerId) {
+  const registered = Boolean(contact.user_id);
+  return {
+    id: contact.contact_id,
+    contactId: contact.contact_id,
+    name: contact.contact_name,
+    email: contact.contact_email,
+    registered,
+    registeredUserId: contact.user_id || undefined,
+    isCurrentUser: contact.user_id === ownerId,
+    avatar: contact.user_avatar || '',
+    isOnline: registered ? Boolean(contact.is_online) : false,
+    lastSeen: contact.last_seen || undefined,
+  };
+}
+
+export async function listContacts(req, res) {
+  res.json((await getContacts(req.user.id)).map((contact) => serializeContact(contact, req.user.id)));
+}
+
+export async function updateContact(req, res) {
+  const name = typeof req.body.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!name || name.length > 80) return res.status(400).json({ message: 'Contact name is required and must be 80 characters or fewer' });
+  if (!email || email.length > 320 || !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ message: 'A valid contact email is required' });
+  try {
+    const contact = await updateSavedContact(req.user.id, req.params.contactId, name, email);
+    if (!contact) return res.status(404).json({ message: 'Contact not found' });
+    res.json(serializeContact(contact, req.user.id));
+  } catch (error) {
+    if (error?.code === '23505') return res.status(409).json({ message: 'A contact with this email already exists' });
+    throw error;
+  }
 }
 
 export async function updateProfile(req, res) {
