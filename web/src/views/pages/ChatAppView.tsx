@@ -21,6 +21,9 @@ export default function ChatAppView({ controller, session, onLogout }: { control
   const [disappearingMessages, setDisappearingMessages] = useState(false);
   const [showAddContact, setShowAddContact] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
+  const videoStageRef = useRef<HTMLDivElement>(null);
+  const videoDragRef = useRef<{ startX: number; startY: number; left: number; top: number } | null>(null);
+  const [localVideoPosition, setLocalVideoPosition] = useState<{ left: number; top: number } | null>(null);
   const composerInputRef = useRef<HTMLInputElement>(null);
   const emojiPickerId = useId();
   const messageAreaRef = useRef<HTMLDivElement>(null);
@@ -143,6 +146,45 @@ export default function ChatAppView({ controller, session, onLogout }: { control
   const callContact = filteredContacts.find((contact) => contact.registeredUserId === voiceCall.peerId || contact.id === voiceCall.peerId)
     || (activeConversation?.contact.registeredUserId === voiceCall.peerId || activeConversation?.contact.id === voiceCall.peerId ? activeConversation.contact : undefined)
     || (voiceCall.peerId ? { id: voiceCall.peerId, name: "JyoChat user", initials: "J", color: "violet" as const, presence: "online" as const } : undefined);
+
+  useEffect(() => {
+    if (voiceCall.phase === "idle") setLocalVideoPosition(null);
+  }, [voiceCall.phase]);
+
+  function startDraggingLocalVideo(event: any) {
+    const stage = videoStageRef.current;
+    const video = event.currentTarget as HTMLVideoElement;
+    if (!stage) return;
+    const stageRect = stage.getBoundingClientRect();
+    const videoRect = video.getBoundingClientRect();
+    videoDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      left: videoRect.left - stageRect.left,
+      top: videoRect.top - stageRect.top,
+    };
+    video.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  }
+
+  function dragLocalVideo(event: any) {
+    const stage = videoStageRef.current;
+    const video = event.currentTarget as HTMLVideoElement;
+    const drag = videoDragRef.current;
+    if (!stage || !drag) return;
+    const stageRect = stage.getBoundingClientRect();
+    const maxLeft = Math.max(8, stageRect.width - video.offsetWidth - 8);
+    const maxTop = Math.max(8, stageRect.height - video.offsetHeight - 8);
+    setLocalVideoPosition({
+      left: Math.min(maxLeft, Math.max(8, drag.left + event.clientX - drag.startX)),
+      top: Math.min(maxTop, Math.max(8, drag.top + event.clientY - drag.startY)),
+    });
+  }
+
+  function stopDraggingLocalVideo(event: any) {
+    videoDragRef.current = null;
+    (event.currentTarget as HTMLVideoElement).releasePointerCapture?.(event.pointerId);
+  }
   const activePeerId = activeConversation?.contact.registeredUserId
     || (activeConversation?.contact.registered ? activeConversation.contact.id : "")
     || "";
@@ -876,10 +918,10 @@ export default function ChatAppView({ controller, session, onLogout }: { control
         <div className={`call-overlay ${voiceCall.callType === "video" ? "video-call-overlay" : ""}`} role="dialog" aria-modal="true" aria-label={`${voiceCall.callType} call`}>
           <div className="call-card">
             {voiceCall.callType === "video" ? (
-              <div className="video-call-stage">
+              <div ref={videoStageRef} className="video-call-stage">
                 <video ref={voiceCall.remoteVideoRef} className="remote-call-video" autoPlay playsInline aria-label="Remote video" />
                 {!voiceCall.remoteVideoReady && <div className="video-call-placeholder"><Avatar contact={callContact} size="xl" /><strong>{callContact.name}</strong></div>}
-                <video ref={voiceCall.localVideoRef} className="local-call-video" autoPlay muted playsInline aria-label="Your video" />
+                <video ref={voiceCall.localVideoRef} className="local-call-video" style={localVideoPosition ? { left: localVideoPosition.left, top: localVideoPosition.top, right: "auto", bottom: "auto" } : undefined} autoPlay muted playsInline aria-label="Your video" onPointerDown={startDraggingLocalVideo} onPointerMove={dragLocalVideo} onPointerUp={stopDraggingLocalVideo} onPointerCancel={stopDraggingLocalVideo} />
               </div>
             ) : (
               <span className="call-pulse"><Avatar contact={callContact} size="xl" /></span>
