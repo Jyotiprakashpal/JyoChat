@@ -889,7 +889,7 @@ export default function ChatAppView({ controller, session, onLogout }: { control
             <p>{voiceCall.error || (voiceCall.phase === "incoming" ? "Incoming call" : voiceCall.phase === "connected" ? "Connected" : "Calling…")}</p>
             <div className="call-controls">
               {voiceCall.phase === "incoming" && <Button variant="primary" className="call-control" icon={<Icon name={voiceCall.callType === "video" ? "video" : "phone"} />} label="Accept call" onClick={() => { void voiceCall.acceptCall(); }} />}
-              {voiceCall.phase !== "incoming" && <Button className="call-control" icon={<Icon name="mic" />} label={voiceCall.muted ? "Unmute microphone" : "Mute microphone"} onClick={voiceCall.toggleMute} />}
+              {voiceCall.phase !== "incoming" && <Button className={`call-control ${voiceCall.muted ? "is-muted" : ""}`} icon={<Icon name={voiceCall.muted ? "micOff" : "mic"} />} label={voiceCall.muted ? "Unmute microphone" : "Mute microphone"} title={voiceCall.muted ? "Unmute microphone" : "Mute microphone"} onClick={voiceCall.toggleMute} />}
               {voiceCall.phase === "incoming" && <Button className="call-control" icon={<Icon name="close" />} label="Reject call" onClick={voiceCall.rejectCall} />}
               <Button variant="danger" className="end-call" icon={<Icon name="phone" />} label="End call" onClick={voiceCall.phase === "incoming" ? voiceCall.rejectCall : voiceCall.endCall} />
             </div>

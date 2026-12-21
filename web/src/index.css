@@ -536,6 +536,8 @@ h2 { font-size: 20px; }
 .call-controls { display: flex; justify-content: center; gap: 16px; margin-top: 52px; }
 .call-control, .end-call { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.12); }
 .call-control:hover { background: rgba(255,255,255,.2); }
+.call-control.is-muted { color: #fff; background: #b4232e; box-shadow: 0 8px 20px rgba(180,35,46,.3); }
+.call-control.is-muted:hover { background: #d12f3b; }
 .end-call { color: #fff; background: var(--danger); transform: rotate(135deg); }
 .end-call:hover { background: #dc2626; }
 .video-call-overlay { background: #080b14; }
@@ -547,7 +549,14 @@ h2 { font-size: 20px; }
 .video-call-placeholder:has(+ .local-call-video[src]) { display: none; }
 .video-call-overlay .call-controls { margin-top: 26px; }
 .video-call-overlay .call-card > small, .video-call-overlay .call-card > h2, .video-call-overlay .call-card > p { display: none; }
-@media (max-width: 640px) { .video-call-stage { width: 100vw; border-radius: 0; border-left: 0; border-right: 0; } .local-call-video { width: 128px; height: 80px; right: 12px; bottom: 12px; } }
+@media (max-width: 900px), (pointer: coarse) {
+  .video-call-overlay { display: flex; flex-direction: column; align-items: stretch; justify-content: stretch; padding: 0; overflow: hidden; }
+  .video-call-overlay .call-card { width: 100%; max-width: none; height: 100%; display: flex; flex-direction: column; }
+  .video-call-stage { width: 100%; max-width: 100%; height: auto; min-height: 0; flex: 1 1 auto; aspect-ratio: auto; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .video-call-overlay .call-controls { flex: 0 0 auto; margin: 14px 0 max(16px, env(safe-area-inset-bottom)); gap: 14px; }
+  .video-call-overlay .call-controls .button { width: 54px; height: 54px; }
+  .local-call-video { width: min(32vw, 150px); height: min(46vw, 210px); right: 14px; bottom: 14px; border-radius: 12px; }
+}
 .empty-state { min-height: 240px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--ink-soft); padding: 24px; }
 .empty-state strong { color: var(--ink); margin: 12px 0 6px; }
 .empty-state p { font-size: 13px; max-width: 240px; line-height: 1.5; }

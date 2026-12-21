@@ -12,6 +12,7 @@ interface IconProps {
     | "smile"
     | "clip"
     | "mic"
+    | "micOff"
     | "send"
     | "reply"
     | "forward"
@@ -47,6 +48,7 @@ const paths: Record<IconProps["name"], React.ReactNode> = {
   smile: <><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" /></>,
   clip: <path d="m21.4 11.6-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 1 1 5.7 5.7l-9 9a2 2 0 1 1-2.8-2.8l8.4-8.4" />,
   mic: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" /></>,
+  micOff: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8M3 3l18 18" /></>,
   send: <><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></>,
   reply: <path d="M9 6 3 12l6 6M3 12h11a6 6 0 0 1 6 6" />,
   forward: <path d="m15 6 6 6-6 6m6-6H10a6 6 0 0 0-6 6" />,

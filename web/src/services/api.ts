@@ -45,10 +45,10 @@ export interface ApiMessage {
   createdAt: string;
 }
 
-async function request<T>(path: string, options: RequestInit): Promise<T> {
+async function request<T>(path: string, options: RequestInit, timeoutMs = 15_000): Promise<T> {
   let response: Response;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 10_000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
@@ -80,8 +80,9 @@ async function request<T>(path: string, options: RequestInit): Promise<T> {
 }
 
 export const authApi = {
-  login: (email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.login, { method: "POST", body: JSON.stringify({ email, password }) }),
-  register: (name: string, email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.register, { method: "POST", body: JSON.stringify({ name, email, password }) }),
+  // Render may need time to wake the backend before the first authentication request.
+  login: (email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.login, { method: "POST", body: JSON.stringify({ email, password }) }, 30_000),
+  register: (name: string, email: string, password: string) => request<AuthSession>(API_ENDPOINTS.auth.register, { method: "POST", body: JSON.stringify({ name, email, password }) }, 30_000),
 };
 
 export const profileApi = {
