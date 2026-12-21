@@ -12,6 +12,10 @@ export const env = {
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '30d',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
-  clientOrigins: (process.env.CLIENT_ORIGINS || '*').split(',').map((item) => item.trim()),
+  clientOrigins: (() => {
+    const configured = (process.env.CLIENT_ORIGINS || '*').split(',').map((item) => item.trim()).filter(Boolean);
+    if (configured.includes('*')) return configured;
+    return [...new Set([...configured, 'https://jyochat.vercel.app'])];
+  })(),
   maxImageBytes: Number(process.env.MAX_IMAGE_BYTES || 8 * 1024 * 1024),
 };

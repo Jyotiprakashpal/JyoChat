@@ -2,7 +2,10 @@ const defaultApiUrl = import.meta.env.DEV
   ? "http://localhost:5000"
   : "https://jyochat.onrender.com";
 
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(/\/$/, "");
+const configuredApiUrl = String(import.meta.env.VITE_API_URL || "").trim();
+const isInvalidProductionLocalhost = import.meta.env.PROD && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(configuredApiUrl);
+
+export const API_BASE_URL = (configuredApiUrl && !isInvalidProductionLocalhost ? configuredApiUrl : defaultApiUrl).replace(/\/$/, "");
 
 export const API_ENDPOINTS = {
   auth: {

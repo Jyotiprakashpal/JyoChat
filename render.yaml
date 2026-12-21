@@ -15,4 +15,4 @@ services:
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: CLIENT_ORIGINS
-        sync: false
+        value: https://jyochat.vercel.app,http://localhost:8443,http://localhost:5173
