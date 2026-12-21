@@ -27,20 +27,42 @@ export default function AuthPage({ controller }: { controller: AuthController })
 
   useEffect(() => {
     if (isForgot || !googleClientId || !googleButtonRef.current) return;
+    const host = googleButtonRef.current;
+    let resizeObserver: ResizeObserver | undefined;
+    let resizeHandler: (() => void) | undefined;
+
     const render = () => {
-      if (!window.google || !googleButtonRef.current) return;
-      googleButtonRef.current.replaceChildren();
+      if (!window.google) return;
+      const width = Math.max(1, Math.min(360, Math.floor(host.getBoundingClientRect().width)));
+      host.replaceChildren();
       window.google.accounts.id.initialize({ client_id: googleClientId, callback: (response) => { void googleSignIn(response.credential); } });
-      window.google.accounts.id.renderButton(googleButtonRef.current, { theme: "outline", size: "large", width: 360, text: "continue_with" });
+      window.google.accounts.id.renderButton(host, { theme: "outline", size: "large", width, text: "continue_with" });
     };
-    if (window.google) render();
+
+    const observeSize = () => {
+      render();
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(render);
+        resizeObserver.observe(host);
+      } else {
+        resizeHandler = render;
+        window.addEventListener("resize", resizeHandler);
+      }
+    };
+
+    if (window.google) observeSize();
     else {
       const script = document.createElement("script");
       script.src = "https://accounts.google.com/gsi/client";
       script.async = true;
-      script.onload = render;
+      script.onload = observeSize;
       document.head.appendChild(script);
     }
+
+    return () => {
+      resizeObserver?.disconnect();
+      if (resizeHandler) window.removeEventListener("resize", resizeHandler);
+    };
   }, [googleClientId, googleSignIn, isForgot]);
 
   return (
